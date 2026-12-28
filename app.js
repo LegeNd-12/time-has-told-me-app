@@ -5,6 +5,9 @@ import { avisar, botao, campo, h } from './tela.js';
 
 const [tela, abas, barra] = ['#tela', '#abas', '#salvar'].map((s) => document.querySelector(s));
 const ARQUIVOS = ['jornal', 'fontes', 'carteira', 'preferencias', 'musica'];
+const CRIAR_CHAVE = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({
+  name: 'App do jornal', expires_in: 365, contents: 'write', actions: 'write',
+})}`;
 const ABAS = { jornal: 'Jornal', secoes: 'Seções', fontes: 'Fontes', carteira: 'Carteira', envio: 'Envio' };
 
 let aba = 'jornal';
@@ -173,7 +176,11 @@ function conectar(motivo) {
   barra.hidden = true;
   tela.replaceChildren(
     h('h1', null, 'Conectar'),
-    h('p', null, motivo ?? 'Cole a chave que você criou no GitHub. Ela fica só neste aparelho.'),
+    h('p', null, motivo ?? 'O app abre seu projeto privado com uma chave sua, que fica só neste aparelho.'),
+    h('div.bloco', null, h('h3', null, '1. Crie a chave'),
+      h('p', null, 'Em "Repository access", marque "Only select repositories" e escolha time-has-told-me. O resto já vai preenchido. Toque em "Generate token" e copie.'),
+      h('a.botao.largo', { href: CRIAR_CHAVE, target: '_blank', rel: 'noopener noreferrer' }, 'Criar no GitHub')),
+    h('h3', null, '2. Cole aqui'),
     campo('Chave', '', (v) => { valor = v.trim(); }, { type: 'password', autocomplete: 'off', autocapitalize: 'none', placeholder: 'github_pat_' }),
     botao('Entrar', () => {
       if (!/^github_pat_\w+$/.test(valor)) return avisar('A chave começa com github_pat_. Copie inteira.');
