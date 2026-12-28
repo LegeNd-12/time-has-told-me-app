@@ -217,7 +217,7 @@ const SEM_REDE = { secoes: [
   ['agenda', 'agenda', 'O Dia'], ['corpo', 'corpo', 'O Corpo'], ['treino', 'treino', 'O Treino'], ['almanaque', 'almanaque', 'O Almanaque'],
 ].map(([id, tipo, titulo]) => ({ id, tipo, titulo })) };
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); // sem ele, só falta abrir sem internet
 
 // Aberto de novo depois de horas: busca o jornal do dia, sem perder mudanças não salvas.
 let saiu = 0;
