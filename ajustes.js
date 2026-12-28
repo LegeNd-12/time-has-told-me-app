@@ -146,22 +146,48 @@ export function telaFontes({ fontes, musica, preferencias }, mudar, redesenhar) 
   ];
 }
 
+/** "1.234,56" ou "1234.56" vira número; vazio ou inválido, nada. */
+const precoDe = (texto) => {
+  const limpo = texto.includes(',') ? texto.replaceAll('.', '').replace(',', '.') : texto;
+  const valor = Number(limpo.trim());
+  return valor > 0 ? valor : undefined;
+};
+const campoMedio = (valor, aoMudar) => campo('Seu preço médio (opcional)', valor ? String(valor).replace('.', ',') : '', aoMudar, { placeholder: '30,50', inputmode: 'decimal', autocomplete: 'off' });
+
+let ativoAberto;
+
 export function telaCarteira({ carteira }, mudar, redesenhar) {
-  const novo = { codigo: '', nome: '' };
+  const { ativos } = carteira;
+  const novo = { codigo: '', nome: '', medio: '' };
   const mudou = () => { mudar('carteira'); redesenhar(); };
+  const guardar = (a, chave, valor) => {
+    if (valor) a[chave] = valor; else delete a[chave];
+    mudar('carteira');
+  };
   return [
     h('h1', null, 'Carteira'),
-    h('p.nota', null, 'Preço, dia, 12 meses e distância do topo de cada ativo saem em O Mercado. Com mais de 8 ativos, saem só o dia e os 12 meses. Notícias que citam um deles vêm primeiro.'),
-    carteira.ativos.map((a, i) => h('div.item', null, h('span', null, h('b', null, a.sigla ?? a.codigo), ' ', a.nome),
-      botao('↑', () => { carteira.ativos.splice(i - 1, 0, carteira.ativos.splice(i, 1)[0]); mudou(); }, '.miudo', { disabled: i === 0, 'aria-label': `Subir ${a.codigo}` }),
-      botao('✕', () => { carteira.ativos.splice(i, 1); mudou(); }, '.miudo', { 'aria-label': `Tirar ${a.codigo}` }))),
+    h('p.nota', null, 'Toque em um ativo para mudar o nome ou o preço médio. Com o preço médio, O Mercado mostra o seu ganho. Notícias que citam um ativo vêm primeiro.'),
+    ativos.map((a, i) => h('div', null,
+      h('div.cabeca.item', null,
+        h('button.nome', {
+          type: 'button', 'aria-expanded': String(ativoAberto === a.codigo),
+          onclick: () => { ativoAberto = ativoAberto === a.codigo ? null : a.codigo; redesenhar(); },
+        }, a.sigla ?? a.codigo, h('small', null, a.nome)),
+        botao('↑', () => { ativos.splice(i - 1, 0, ativos.splice(i, 1)[0]); mudou(); }, '.miudo', { disabled: i === 0, 'aria-label': `Subir ${a.codigo}` }),
+        botao('✕', () => { ativos.splice(i, 1); mudou(); }, '.miudo', { 'aria-label': `Tirar ${a.codigo}` })),
+      ativoAberto === a.codigo && h('div.dentro', null,
+        campo('Nome, como sai nas notícias', a.nome, (v) => guardar(a, 'nome', v.trim())),
+        campoMedio(a.medio, (v) => guardar(a, 'medio', precoDe(v)))))),
     h('div.bloco', null, h('h3', null, 'Nova ação ou ETF'),
       campo('Código', '', (v) => { novo.codigo = v.trim().toUpperCase(); }, { placeholder: 'PETR4, IVVB11, VOO', autocapitalize: 'characters', autocorrect: 'off' }),
       campo('Nome, como sai nas notícias', '', (v) => { novo.nome = v.trim(); }, { placeholder: 'Petrobras' }),
+      campoMedio('', (v) => { novo.medio = v; }),
       botao('Adicionar', () => {
         if (!/^[A-Z0-9.^=-]{1,12}$/.test(novo.codigo)) return avisar('Confira o código do ativo.');
-        if (carteira.ativos.some((a) => a.codigo === novo.codigo)) return avisar('Esse ativo já está na carteira.');
-        carteira.ativos.push(novo.nome ? { ...novo } : { codigo: novo.codigo });
+        if (ativos.some((a) => a.codigo === novo.codigo)) return avisar('Esse ativo já está na carteira.');
+        const medio = precoDe(novo.medio);
+        if (novo.medio.trim() && !medio) return avisar('Confira o preço médio.');
+        ativos.push({ codigo: novo.codigo, ...(novo.nome && { nome: novo.nome }), ...(medio && { medio }) });
         mudou();
       }, '.largo')),
   ];

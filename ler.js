@@ -12,6 +12,29 @@ export function abrirFolha(...conteudo) {
   folha.scrollTop = 0;
 }
 
+const desenho = (tag, atributos, ...filhos) => {
+  const no = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(atributos)) no.setAttribute(k, v);
+  no.append(...filhos);
+  return no;
+};
+
+const grafico = (g) => [h('h4', null, g.titulo), h('div.grafico', null,
+  desenho('svg', { viewBox: '0 0 1000 300', preserveAspectRatio: 'none', role: 'img', 'aria-label': `${g.titulo}: de ${g.minimo} a ${g.maximo}` },
+    ...(g.medio === undefined ? [] : [desenho('line', { class: 'medio', x1: 0, x2: 1000, y1: g.medio, y2: g.medio })]),
+    desenho('polyline', { points: g.linha })),
+  h('div', null, h('span', null, g.maximo), h('span', null, g.minimo)),
+  h('p', null, h('span', null, g.inicio), h('span', null, g.fim)))];
+
+const mesAMes = (meses) => meses?.length && [h('h4', null, 'Mês a mês, em %'), h('div.meses', null, meses.map((m) => {
+  const y = m.tamanho >= 0 ? 100 - m.tamanho : 100;
+  return h('div', null, m.valor,
+    desenho('svg', { viewBox: '0 0 10 200', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+      desenho('rect', { x: 1, y, width: 8, height: Math.abs(m.tamanho), fill: m.tamanho >= 0 ? '#000' : '#999' }),
+      desenho('rect', { x: 0, y: 99, width: 10, height: 2, fill: '#000' })),
+    m.nome);
+}))];
+
 export function desenharEdicao(edicao, jornal, aoGostar) {
   const materia = (n) => edicao.materias?.[n.materia];
 
@@ -38,6 +61,18 @@ export function desenharEdicao(edicao, jornal, aoGostar) {
     imagem && foto(n.imagem),
     h('small', null, [n.fonte, n.editoria !== n.fonte && !n.fonte?.includes(n.editoria) && n.editoria].filter(Boolean).join(' · ')),
     h('h3', null, n.titulo), resumo && n.resumo && h('p', null, n.resumo));
+  const abrirAtivo = (a) => abrirFolha(
+    h('h2', null, a.codigo), h('p.nota', null, a.nome),
+    numeros([['Preço', a.preco], ['Dia', a.dia], ['12 meses', a.ano], ['Do topo', a.topo], ['Seu ganho', a.ganho]]
+      .filter(([, valor]) => valor).map(([nome, valor]) => ({ nome, valor }))),
+    a.graficos.map(grafico),
+    a.medio && h('p.nota', null, `Linha tracejada: seu preço médio, ${a.medio}.`),
+    mesAMes(a.meses),
+    h('p.nota', null, 'Só o preço, sem dividendos.'));
+  const ativo = (a) => {
+    const conteudo = linha(a.codigo, a.nome, [a.preco, h('br'), `dia ${a.dia} · ${a.ganho ? `ganho ${a.ganho}` : `ano ${a.ano}`}`]);
+    return a.graficos?.length ? h('button.ativo', { type: 'button', onclick: () => abrirAtivo(a) }, conteudo) : conteudo;
+  };
   const titulo = (texto, itens) => (itens?.length ? h('h4', null, texto) : null);
   const numeros = (medidas) => (medidas?.length ? h('div.numeros', null, medidas.map((m) =>
     h('div', null, h('strong', null, m.valor), h('small', null, m.nome), h('i', null, m.unidade ?? m.variacao ?? m.nota ?? m.habitual)))) : null);
@@ -71,7 +106,8 @@ export function desenharEdicao(edicao, jornal, aoGostar) {
     noticias: ({ indicadores, carteira, destaque, itens }) => [
       numeros(indicadores),
       titulo('Sua carteira', carteira),
-      carteira?.map((a) => linha(a.codigo, a.nome, `${a.preco} · dia ${a.dia} · ano ${a.ano}`)),
+      carteira?.length && h('p.nota', null, 'Toque em um ativo para ver os gráficos.'),
+      carteira?.map(ativo),
       destaque && noticia(destaque, { imagem: true }), itens?.map((n) => noticia(n))],
     agenda: ({ hoje, proximos }) => [
       hoje.length ? hoje.map((e) => linha(e.titulo, e.local, e.inicio ? `${e.inicio} – ${e.fim}` : 'Dia todo')) : h('p.nota', null, 'Nenhum compromisso hoje.'),

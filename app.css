@@ -56,6 +56,20 @@ blockquote { font: italic 800 23px/1.3 var(--titulo); margin: 6px 0; }
 .barras meter { display: none; }
 .barras svg { display: block; width: 100%; height: 60px; }
 
+.ativo { display: block; width: 100%; }
+.ativo .linha > :last-child { max-width: 62%; }
+#folha .numeros { grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); }
+.grafico { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; font-size: 13px; margin: 8px 0 16px; }
+.grafico svg { width: 100%; height: 170px; border-bottom: 1px solid; overflow: visible; }
+.grafico svg * { fill: none; stroke: #000; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.grafico .medio { stroke-width: 1.3; stroke-dasharray: 6 4; }
+.grafico div, .grafico p { display: flex; justify-content: space-between; }
+.grafico div { flex-direction: column; text-align: right; line-height: 1; }
+.meses { display: flex; gap: 3px; margin: 8px 0 16px; }
+.meses div { flex: 1; min-width: 0; text-align: center; font: 600 10px/1.4 var(--rotulo); }
+.meses svg { display: block; width: 100%; height: 110px; }
+#folha h4 { margin-top: 18px; }
+
 /* Matéria aberta */
 #folha { width: 100%; max-width: 680px; height: 100dvh; max-height: none; margin: 0 auto; border: 0; padding: 0 20px calc(env(safe-area-inset-bottom) + 30px); overflow-y: auto; color: inherit; background: #fff; }
 #folha::backdrop { background: #fff; }
