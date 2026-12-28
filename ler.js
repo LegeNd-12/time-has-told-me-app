@@ -22,11 +22,12 @@ const desenho = (tag, atributos, ...filhos) => {
 const grafico = (g) => [h('h4', null, g.titulo), h('div.grafico', null,
   desenho('svg', { viewBox: '0 0 1000 300', preserveAspectRatio: 'none', role: 'img', 'aria-label': `${g.titulo}: de ${g.minimo} a ${g.maximo}` },
     ...(g.medio === undefined ? [] : [desenho('line', { class: 'medio', x1: 0, x2: 1000, y1: g.medio, y2: g.medio })]),
+    ...(g.outra ? [desenho('polyline', { class: 'medio', points: g.outra })] : []),
     desenho('polyline', { points: g.linha })),
   h('div', null, h('span', null, g.maximo), h('span', null, g.minimo)),
   h('p', null, h('span', null, g.inicio), h('span', null, g.fim)))];
 
-const mesAMes = (meses) => meses?.length && [h('h4', null, 'Mês a mês, em %'), h('div.meses', null, meses.map((m) => {
+const mesAMes = (meses, titulo = 'Mês a mês, em %') => meses?.length && [h('h4', null, titulo), h('div.meses', null, meses.map((m) => {
   const y = m.tamanho >= 0 ? 100 - m.tamanho : 100;
   return h('div', null, m.valor,
     desenho('svg', { viewBox: '0 0 10 200', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
@@ -69,6 +70,17 @@ export function desenharEdicao(edicao, jornal, aoGostar) {
     a.medio && h('p.nota', null, `Linha tracejada: seu preço médio, ${a.medio}.`),
     mesAMes(a.meses),
     h('p.nota', null, 'Só o preço, sem dividendos.'));
+  const abrirAnalise = (a) => abrirFolha(
+    h('h2', null, 'Sua carteira'),
+    numeros(a.medidas),
+    mesAMes(a.semanas, 'Semana a semana, em %'),
+    grafico(a.grafico), h('p.nota', null, 'Linha cheia: sua carteira. Tracejada: S&P 500.'),
+    titulo('Ajudaram em 7 dias', a.ajudou), a.ajudou.map((i) => linha(i.codigo, null, i.valor)),
+    titulo('Pesaram em 7 dias', a.atrapalhou), a.atrapalhou.map((i) => linha(i.codigo, null, i.valor)),
+    titulo('Comparação', a.comparacao),
+    a.comparacao.map((l) => linha(l.nome, null, [`7 dias ${l.semana}`, h('br'), `1 mês ${l.mes}`, h('br'), `12 meses ${l.ano}`, h('br'), `3 anos ${l.tres}/ano`, h('br'), `maior queda ${l.queda}`])),
+    titulo('Onde está o dinheiro', a.classes), a.classes.map((c) => linha(c.nome, null, c.valor)),
+    h('p.nota', null, 'Simulação com os pesos de hoje, em dólar e com dividendos. Não é o seu retorno real.', a.aviso && ` ${a.aviso}`));
   const ativo = (a) => {
     const conteudo = linha(a.codigo, a.nome, [a.preco, h('br'), `dia ${a.dia} · ${a.ganho ? `ganho ${a.ganho}` : `ano ${a.ano}`}`]);
     return a.graficos?.length ? h('button.ativo', { type: 'button', onclick: () => abrirAtivo(a) }, conteudo) : conteudo;
@@ -103,10 +115,12 @@ export function desenharEdicao(edicao, jornal, aoGostar) {
       titulo('A mesma notícia, em cada jornal', fatos),
       fatos.map((f) => h('div.fato', null, f.map((n) => noticia(n, { resumo: false })))),
       titulo('Só um publicou', exclusivas), exclusivas?.map((n) => noticia(n))],
-    noticias: ({ indicadores, carteira, destaque, itens }) => [
+    noticias: ({ indicadores, carteira, analise, destaque, itens }) => [
       numeros(indicadores),
       titulo('Sua carteira', carteira),
       carteira?.length && h('p.nota', null, 'Toque em um ativo para ver os gráficos.'),
+      analise && h('button.ativo', { type: 'button', onclick: () => abrirAnalise(analise) },
+        linha('Carteira inteira', 'análise completa', [`dia ${analise.dia}`, h('br'), `7 dias ${analise.semana}`])),
       carteira?.map(ativo),
       destaque && noticia(destaque, { imagem: true }), itens?.map((n) => noticia(n))],
     agenda: ({ hoje, proximos }) => [

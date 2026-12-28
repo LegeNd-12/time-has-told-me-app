@@ -154,6 +154,20 @@ const precoDe = (texto) => {
 };
 const campoMedio = (valor, aoMudar) => campo('Seu preço médio (opcional)', valor ? String(valor).replace('.', ',') : '', aoMudar, { placeholder: '30,50', inputmode: 'decimal', autocomplete: 'off' });
 
+const CLASSES = ['Outros', 'Ações Brasil', 'Ações EUA', 'Ações globais', 'Ações fora dos EUA', 'Fundo de ações', 'Setorial', 'Renda fixa', 'Caixa', 'Ouro', 'Imóveis', 'Cripto'];
+
+/** Muda o peso de um ativo e ajusta os outros, para a soma continuar em 100%. */
+function mudarPeso(ativos, ativo, texto) {
+  const peso = precoDe(texto);
+  if (!texto.trim()) { delete ativo.peso; delete ativo.pesoEm; return; }
+  if (!peso || peso >= 100) return;
+  const outros = ativos.filter((a) => a !== ativo && a.peso > 0);
+  const soma = outros.reduce((s, a) => s + a.peso, 0);
+  for (const a of outros) a.peso = Math.round((a.peso * (100 - peso) / soma) * 1e4) / 1e4;
+  ativo.peso = peso;
+  ativo.pesoEm = new Date().toLocaleDateString('sv-SE');
+}
+
 let ativoAberto;
 
 export function telaCarteira({ carteira }, mudar, redesenhar) {
@@ -177,7 +191,10 @@ export function telaCarteira({ carteira }, mudar, redesenhar) {
         botao('✕', () => { ativos.splice(i, 1); mudou(); }, '.miudo', { 'aria-label': `Tirar ${a.codigo}` })),
       ativoAberto === a.codigo && h('div.dentro', null,
         campo('Nome, como sai nas notícias', a.nome, (v) => guardar(a, 'nome', v.trim())),
-        campoMedio(a.medio, (v) => guardar(a, 'medio', precoDe(v)))))),
+        campoMedio(a.medio, (v) => guardar(a, 'medio', precoDe(v))),
+        campo('Peso na carteira, em % (opcional)', a.peso ? String(Math.round(a.peso * 100) / 100).replace('.', ',') : '', (v) => { mudarPeso(ativos, a, v); mudar('carteira'); }, { placeholder: '10', inputmode: 'decimal', autocomplete: 'off' }),
+        h('p.nota', null, 'Na Avenue: valor atual do ativo ÷ total da carteira × 100. Os outros se ajustam sozinhos.'),
+        seletor('Tipo', a.classe ?? 'Outros', CLASSES, (v) => guardar(a, 'classe', v))))),
     h('div.bloco', null, h('h3', null, 'Nova ação ou ETF'),
       campo('Código', '', (v) => { novo.codigo = v.trim().toUpperCase(); }, { placeholder: 'PETR4, IVVB11, VOO', autocapitalize: 'characters', autocorrect: 'off' }),
       campo('Nome, como sai nas notícias', '', (v) => { novo.nome = v.trim(); }, { placeholder: 'Petrobras' }),
