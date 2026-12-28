@@ -151,8 +151,8 @@ export function telaCarteira({ carteira }, mudar, redesenhar) {
   const mudou = () => { mudar('carteira'); redesenhar(); };
   return [
     h('h1', null, 'Carteira'),
-    h('p.nota', null, 'Preço, dia, 12 meses e distância do topo de cada ativo saem em O Mercado. Notícias que citam um deles vêm primeiro.'),
-    carteira.ativos.map((a, i) => h('div.item', null, h('span', null, h('b', null, a.codigo), ' ', a.nome),
+    h('p.nota', null, 'Preço, dia, 12 meses e distância do topo de cada ativo saem em O Mercado. Com mais de 8 ativos, saem só o dia e os 12 meses. Notícias que citam um deles vêm primeiro.'),
+    carteira.ativos.map((a, i) => h('div.item', null, h('span', null, h('b', null, a.sigla ?? a.codigo), ' ', a.nome),
       botao('↑', () => { carteira.ativos.splice(i - 1, 0, carteira.ativos.splice(i, 1)[0]); mudou(); }, '.miudo', { disabled: i === 0, 'aria-label': `Subir ${a.codigo}` }),
       botao('✕', () => { carteira.ativos.splice(i, 1); mudou(); }, '.miudo', { 'aria-label': `Tirar ${a.codigo}` }))),
     h('div.bloco', null, h('h3', null, 'Nova ação ou ETF'),
