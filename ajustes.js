@@ -216,14 +216,14 @@ const HORAS = numerosDe(0, 20).map((i) => {
   return `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
 });
 
-export function telaEnvio({ jornal }, mudar, redesenhar, { acoes, desconectar }) {
+export function telaEnvio({ jornal }, mudar, redesenhar, { pedidos, desconectar }) {
   const mudou = () => { mudar('jornal'); redesenhar(); };
   jornal.entrega ??= { ativa: true, hora: '07:20', dias: [0, 1, 2, 3, 4, 5, 6] };
   jornal.leitura ??= { ativa: true };
   const { entrega } = jornal;
   return [
     h('h1', null, 'Envio'),
-    acoes,
+    pedidos,
     h('div.bloco', null, h('h3', null, 'Todo dia'),
       opcao('Enviar sozinho', entrega.ativa, (v) => { entrega.ativa = v; mudou(); }),
       entrega.ativa && [

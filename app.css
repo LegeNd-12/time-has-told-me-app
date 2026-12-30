@@ -30,6 +30,10 @@ h4, small, .etiqueta, .rotulo { font: 800 11px/1.35 var(--rotulo); letter-spacin
 .etiqueta { display: inline-block; background: #000; color: #fff; padding: 4px 7px; }
 
 /* Leitura */
+.criar { padding-bottom: 14px; }
+.criar div { display: flex; gap: 10px; }
+.criar .botao { flex: 1; padding: 12px 8px; }
+.criar .nota { margin-top: 8px; }
 .edicoes { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px 14px; padding: 2px 18px; scrollbar-width: none; }
 .edicoes button { flex: none; }
 .secao { padding-bottom: 26px; }

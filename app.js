@@ -1,5 +1,5 @@
 import { telaCarteira, telaEnvio, telaFontes, telaSecoes } from './ajustes.js';
-import { chave, edicaoGuardada, ErroDeAcesso, execucoes, gerar, lerConfig, lerEdicao, listarEdicoes, salvarConfig } from './github.js';
+import { chave, edicaoGuardada, ErroDeAcesso, execucoes, gerar, lerConfig, lerEdicao, listarEdicoes, novo, pedido, salvarConfig } from './github.js';
 import { desenharEdicao, diaCurto } from './ler.js';
 import { avisar, botao, campo, h } from './tela.js';
 
@@ -87,17 +87,41 @@ async function escolherEdicao(nome) {
 }
 
 const telaJornal = () => [
-  h('div.edicoes', null, [...datas, ...(lendo === 'previa' ? ['previa'] : [])].map((d) =>
-    botao(d === 'previa' ? 'Prévia' : diaCurto(d), () => escolherEdicao(d), '', { 'aria-pressed': String(d === lendo) }))),
+  criar,
+  h('div.edicoes', null, [...(novo.ler() ? ['previa'] : []), ...datas].map((d) =>
+    botao(d === 'previa' ? `Novo, ${novo.ler()}` : diaCurto(d), () => escolherEdicao(d), '', { 'aria-pressed': String(d === lendo) }))),
   edicao ? desenharEdicao(edicao, config.jornal, gostar)
-    : h('p.nota', null, datas.length ? 'Abrindo…' : 'O próximo jornal enviado aparece aqui.'),
+    : h('p.nota', null, datas.length ? 'Abrindo…' : 'O próximo jornal aparece aqui.'),
 ];
 
-/* Envio: pedidos ao GitHub e acompanhamento */
+/* Jornal novo: pedidos ao GitHub e acompanhamento */
 
 const ESTADOS = { success: 'Pronto', failure: 'Falhou', cancelled: 'Cancelado', timed_out: 'Demorou demais' };
+const DEMORA = 15 * 60_000;
 let acompanhando;
-const painel = h('div.bloco');
+const criar = h('div.criar'); // na tela Jornal
+const painel = h('div.bloco'); // na tela Envio
+
+function desenharCriar(andando) {
+  const pedir = (enviar) => async () => {
+    if (mudados().length) return avisar('Salve ou descarte as mudanças antes.');
+    if (enviar && !confirm('Criar um jornal novo e enviar ao Kindle?')) return;
+    desenharCriar(true);
+    try {
+      await gerar(!enviar);
+      pedido.guardar({ enviar, inicio: Date.now() });
+      acompanhar();
+    } catch (erro) {
+      desenharCriar(false);
+      falhou(erro);
+    }
+  };
+  criar.replaceChildren(
+    h('div', null,
+      botao('Criar jornal novo', pedir(false), '', { disabled: andando }),
+      botao('Criar e enviar ao Kindle', pedir(true), '.cheio', { disabled: andando })),
+    andando ? h('p.nota', null, 'Montando o jornal. Leva uns 2 minutos.') : '');
+}
 
 async function desenharPainel() {
   let lista = [];
@@ -106,50 +130,44 @@ async function desenharPainel() {
   } catch (erro) {
     if (aba === 'envio') falhou(erro);
   }
-  const andando = lista.some((e) => e.status !== 'completed');
-  const pedir = (testar) => async () => {
-    if (mudados().length) return avisar('Salve ou descarte as mudanças antes.');
-    if (!testar && !confirm('Enviar um jornal novo ao Kindle agora?')) return;
-    painel.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-    try {
-      await gerar(testar);
-      avisar(testar ? 'Montando a prévia. Leva uns 2 minutos.' : 'Montando o jornal. Chega em uns minutos.');
-      acompanhar(testar);
-    } catch (erro) {
-      falhou(erro);
-      desenharPainel();
-    }
-  };
+  desenharCriar(Boolean(pedido.ler()) || lista.some((e) => e.status !== 'completed'));
   // As execuções automáticas que não eram na hora duram segundos; só as de verdade interessam.
   const duracao = (e) => (new Date(e.updated_at) - new Date(e.run_started_at)) / 1000;
   const reais = lista.filter((e) => e.event !== 'schedule' || duracao(e) > 45 || (e.status === 'completed' && e.conclusion === 'failure')).slice(0, 5);
   painel.replaceChildren(
-    h('h3', null, 'Agora'),
-    botao('Ver uma prévia aqui', pedir(true), '.largo', { disabled: andando }),
-    botao('Enviar ao Kindle agora', pedir(false), '.cheio.largo', { disabled: andando }),
+    h('h3', null, 'Últimos pedidos'),
     ...reais.map((e) => h('div.linha', null,
       h('div', null, new Date(e.run_started_at).toLocaleString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })),
       h('span', null, e.status === 'completed' ? ESTADOS[e.conclusion] ?? 'Terminou' : 'Montando…'))));
   return lista;
 }
 
-function acompanhar(testar) {
+/** Espera o último pedido ficar pronto, mesmo que o app seja fechado e aberto no meio. */
+function acompanhar() {
   clearInterval(acompanhando);
-  const inicio = Date.now();
-  acompanhando = setInterval(async () => {
-    const [ultima] = await desenharPainel();
+  if (!pedido.ler()) return desenharPainel();
+  const olhar = async () => {
+    const atual = pedido.ler();
+    if (!atual) return clearInterval(acompanhando);
+    const lista = await desenharPainel();
     // Folga de relógio entre o aparelho e o GitHub.
-    const esta = ultima && new Date(ultima.run_started_at) > inicio - 60_000;
-    if (Date.now() - inicio > 15 * 60_000) clearInterval(acompanhando);
-    if (!esta || ultima.status !== 'completed') return;
+    const este = lista.find((e) => e.event === 'workflow_dispatch' && new Date(e.run_started_at) > atual.inicio - 60_000);
+    const pronto = este?.status === 'completed';
+    if ((!pronto && Date.now() - atual.inicio < DEMORA) || !pedido.ler()) return;
     clearInterval(acompanhando);
-    if (ultima.conclusion !== 'success') return avisar('Não deu certo desta vez. Tente de novo.');
+    pedido.apagar();
+    desenharPainel();
+    if (!pronto) return avisar('Está demorando mais que o normal. Veja em Envio.');
+    if (este.conclusion !== 'success') return avisar('Não deu certo desta vez. Tente de novo.');
+    novo.guardar(atual.enviar ? null : este.updated_at);
     datas = await listarEdicoes().catch(() => datas);
-    if (!testar) return avisar('Enviado ao Kindle.');
-    aba = 'jornal';
+    avisar(atual.enviar ? 'Enviado ao Kindle. Chega em uns minutos.' : 'O jornal novo está pronto.');
+    if (aba !== 'jornal') return;
     edicao = null;
-    escolherEdicao('previa');
-  }, 8000);
+    escolherEdicao(atual.enviar ? datas[0] : 'previa');
+  };
+  acompanhando = setInterval(olhar, 8000);
+  return olhar();
 }
 
 const TELAS = {
@@ -157,7 +175,7 @@ const TELAS = {
   secoes: () => telaSecoes(config, desenharBarra, desenhar),
   fontes: () => telaFontes(config, desenharBarra, desenhar),
   carteira: () => telaCarteira(config, desenharBarra, desenhar),
-  envio: () => telaEnvio(config, desenharBarra, desenhar, { acoes: painel, desconectar: () => { chave.apagar(); location.reload(); } }),
+  envio: () => telaEnvio(config, desenharBarra, desenhar, { pedidos: painel, desconectar: () => { chave.apagar(); location.reload(); } }),
 };
 
 function desenhar() {
@@ -191,6 +209,7 @@ function conectar(motivo) {
 
 async function iniciar() {
   if (!chave.ler()) return conectar();
+  desenharCriar(Boolean(pedido.ler()));
   tela.replaceChildren(h('p.nota', null, 'Abrindo…'));
   try {
     const lidos = await Promise.all([listarEdicoes(), ...ARQUIVOS.map(lerConfig)]);
@@ -199,8 +218,9 @@ async function iniciar() {
       config[nome] = lidos[i].dados;
       salvos[nome] = { texto: JSON.stringify(lidos[i].dados), sha: lidos[i].sha };
     });
-    if (datas.length) escolherEdicao(datas[0]);
+    if (datas.length || novo.ler()) escolherEdicao(novo.ler() ? 'previa' : datas[0]);
     else desenhar();
+    acompanhar();
   } catch (erro) {
     if (erro instanceof ErroDeAcesso || erro.ausente) return conectar(erro.message);
     const guardada = edicaoGuardada();

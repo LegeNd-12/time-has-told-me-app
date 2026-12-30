@@ -8,7 +8,7 @@ const EDICAO = 'ultima-edicao';
 export const chave = {
   ler: () => localStorage.getItem(CHAVE),
   guardar: (valor) => localStorage.setItem(CHAVE, valor),
-  apagar: () => { localStorage.removeItem(CHAVE); localStorage.removeItem(EDICAO); },
+  apagar: () => [CHAVE, EDICAO, 'pedido', 'novo'].forEach((nome) => localStorage.removeItem(nome)),
 };
 
 export class ErroDeAcesso extends Error {}
@@ -71,6 +71,23 @@ export async function lerEdicao(nome, guardar) {
   return edicao;
 }
 export const edicaoGuardada = () => JSON.parse(localStorage.getItem(EDICAO) ?? 'null');
+
+/** O que foi pedido e ainda não ficou pronto: { enviar, inicio }. */
+export const pedido = {
+  ler: () => JSON.parse(localStorage.getItem('pedido') ?? 'null'),
+  guardar: (valor) => localStorage.setItem('pedido', JSON.stringify(valor)),
+  apagar: () => localStorage.removeItem('pedido'),
+};
+
+/** Hora do último jornal criado sem enviar. Vale só no dia: depois disso, já é velho. */
+export const novo = {
+  ler: () => {
+    const quando = new Date(localStorage.getItem('novo') ?? NaN);
+    return quando.toDateString() === new Date().toDateString()
+      ? quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
+  },
+  guardar: (quando) => (quando ? localStorage.setItem('novo', quando) : localStorage.removeItem('novo')),
+};
 
 export const gerar = (testar) => pedir('/actions/workflows/jornal.yml/dispatches', {
   method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { testar: String(testar) } }),
