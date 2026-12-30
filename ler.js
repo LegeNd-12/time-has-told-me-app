@@ -65,10 +65,28 @@ export function desenharEdicao(edicao, jornal, aoGostar) {
     a.medio && h('p.nota', null, 'Linha tracejada: o preço que você pagou. Acima dela, você ganha.'),
     mesAMes(a.meses),
     h('p.nota', null, 'Só o preço, sem dividendos.'));
+  const ativosDe = (nome, itens, mostrar = (v) => v) => [h('h4', null, nome),
+    itens.length ? itens.map((i) => linha(i.codigo, i.nome, mostrar(i.valor))) : h('p.nota', null, 'Nenhum.')];
+  /** Só fatos e as regras escolhidas na aba Carteira; nunca o que comprar ou vender. */
+  const pontosDeAtencao = (p) => p && h('div.atencao', null,
+    h('h3', null, 'Pontos de atenção'),
+    titulo('Distância das suas metas, em pontos', p.metas),
+    p.metas.map((m) => linha(m.nome, `hoje ${m.atual}, sua meta é ${m.meta}`, m.diferenca)),
+    titulo('Repetição', p.repetidos),
+    p.repetidos.map((r) => h('p', null, h('b', null, r.ativos.join(', ').replace(/, ([^,]*)$/, ' e $1')), ` andaram praticamente iguais em 12 meses. Juntos, são ${r.juntos} da carteira.`)),
+    p.quedas && ativosDe(`Caíram mais de ${p.quedas.limite} desde a compra`, p.quedas.itens, comSeta),
+    p.altas && ativosDe(`Subiram mais de ${p.altas.limite} desde a compra`, p.altas.itens, comSeta),
+    p.pesados && ativosDe(`Passam de ${p.pesados.limite} da carteira`, p.pesados.itens),
+    ativosDe('Os três maiores', p.maiores.itens), h('p.nota', null, `Juntos, ${p.maiores.soma} da carteira.`),
+    p.custo && [ativosDe('Maiores taxas por ano', p.custo.itens),
+      h('p.nota', null, `Cada US$ 100 da carteira pagam US$ ${p.custo.cemPagam} por ano em taxas.`, p.custo.semTaxa.length > 0 && ` Sem taxa anotada: ${p.custo.semTaxa.join(', ')}.`)],
+    !p.metas.length && !p.quedas && !p.altas && !p.pesados && h('p', null, 'Você ainda não escolheu metas nem limites. Eles ficam na aba Carteira.'),
+    h('p.nota', null, 'São fatos e regras suas, não uma recomendação de compra ou venda.'));
   const abrirAnalise = (a) => abrirFolha(
     h('h2', null, 'Sua carteira'),
     h('h4', null, 'Cada US$ 100 da sua carteira viraram'),
     numeros(a.medidas.map((m) => ({ nome: m.nome, valor: cemViraram(m.valor), nota: comSeta(m.valor) }))),
+    pontosDeAtencao(a.atencao),
     mesAMes(a.semanas.map((s, i) => ({ ...s, nome: i % 2 ? s.nome : '' })), 'Quanto mudou em cada semana, em %'),
     grafico({ ...a.grafico, titulo: 'US$ 100 investidos há 12 meses' }, (v) => `US$ ${cemViraram(v)}`),
     h('p.nota', null, `Linha cheia: sua carteira, que chegou a US$ ${cemViraram(a.comparacao[0].ano)}. Tracejada: as 500 maiores empresas dos EUA (S&P 500), que chegaram a US$ ${cemViraram(a.comparacao[1].ano)}.`),

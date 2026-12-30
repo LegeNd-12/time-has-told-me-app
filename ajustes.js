@@ -170,6 +170,50 @@ function mudarPeso(ativos, ativo, texto) {
 
 let ativoAberto;
 
+const TAXA = /^\d{1,2}([.,]\d+)?$/;
+const emTexto = (v) => (v === undefined ? '' : String(Math.round(v * 100) / 100).replace('.', ','));
+
+/** Linha com um número em %; vazio apaga a regra. */
+const campoDeRegra = (nome, detalhe, regras, chave, mudar) => h('label.opcao.regra', null,
+  h('span', null, nome, detalhe && h('small', null, detalhe)),
+  h('input', { value: emTexto(regras[chave]), inputmode: 'decimal', autocomplete: 'off', placeholder: '–', 'aria-label': `${nome}, em %`,
+    oninput: (e) => {
+      const texto = e.target.value.trim();
+      if (TAXA.test(texto) || texto === '100') regras[chave] = Number(texto.replace(',', '.'));
+      else delete regras[chave];
+      mudar();
+    } }), '%');
+
+/** Regras dos "Pontos de atenção". Começam vazias: quem escolhe é você. */
+function regrasDaCarteira(carteira, mudar) {
+  const metas = { ...carteira.metas };
+  const limites = { ...carteira.limites };
+  const soma = h('p.nota');
+  const somar = () => {
+    const total = Object.values(metas).reduce((s, v) => s + v, 0);
+    soma.textContent = total ? `Suas metas somam ${emTexto(total)}%${total > 100.05 ? ', mais do que 100%.' : '.'}` : '';
+  };
+  const guardar = () => {
+    for (const [nome, regras] of Object.entries({ metas, limites })) if (Object.keys(regras).length) carteira[nome] = regras; else delete carteira[nome];
+    somar();
+    mudar('carteira');
+  };
+  const pesos = new Map();
+  for (const a of carteira.ativos) pesos.set(a.classe ?? 'Outros', (pesos.get(a.classe ?? 'Outros') ?? 0) + (a.peso ?? 0));
+  const tipos = [...new Set([...[...pesos].sort((a, b) => b[1] - a[1]).map(([nome]) => nome), ...Object.keys(metas)])];
+  somar();
+  return [
+    h('div.bloco', null, h('h3', null, 'Suas metas'),
+      h('p.nota', null, 'Quanto você quer ter em cada tipo. O jornal mostra a distância em Pontos de atenção. Deixe vazio o que não quiser acompanhar.'),
+      tipos.map((nome) => campoDeRegra(nome, pesos.get(nome) > 0 && `anotado: ${emTexto(Math.round(pesos.get(nome) * 10) / 10)}%`, metas, nome, guardar)), soma),
+    h('div.bloco', null, h('h3', null, 'Seus limites'),
+      h('p.nota', null, 'O jornal avisa quando um ativo passar deles.'),
+      campoDeRegra('Caiu mais de', 'desde a compra', limites, 'queda', guardar),
+      campoDeRegra('Subiu mais de', 'desde a compra', limites, 'alta', guardar),
+      campoDeRegra('Pesa mais de', 'da carteira', limites, 'peso', guardar)),
+  ];
+}
+
 export function telaCarteira({ carteira }, mudar, redesenhar) {
   const { ativos } = carteira;
   const novo = { codigo: '', nome: '', medio: '' };
@@ -194,7 +238,12 @@ export function telaCarteira({ carteira }, mudar, redesenhar) {
         campoMedio(a.medio, (v) => guardar(a, 'medio', precoDe(v))),
         campo('Peso na carteira, em % (opcional)', a.peso ? String(Math.round(a.peso * 100) / 100).replace('.', ',') : '', (v) => { mudarPeso(ativos, a, v); mudar('carteira'); }, { placeholder: '10', inputmode: 'decimal', autocomplete: 'off' }),
         h('p.nota', null, 'Na Avenue: valor atual do ativo ÷ total da carteira × 100. Os outros se ajustam sozinhos.'),
-        seletor('Tipo', a.classe ?? 'Outros', CLASSES, (v) => guardar(a, 'classe', v))))),
+        seletor('Tipo', a.classe ?? 'Outros', CLASSES, (v) => guardar(a, 'classe', v)),
+        campo('Taxa do fundo por ano, em % (0 para ação)', emTexto(a.taxa), (v) => {
+          if (TAXA.test(v.trim())) a.taxa = Number(v.trim().replace(',', '.')); else delete a.taxa;
+          mudar('carteira');
+        }, { placeholder: '0,50', inputmode: 'decimal', autocomplete: 'off' })))),
+    regrasDaCarteira(carteira, mudar),
     h('div.bloco', null, h('h3', null, 'Nova ação ou ETF'),
       campo('Código', '', (v) => { novo.codigo = v.trim().toUpperCase(); }, { placeholder: 'PETR4, IVVB11, VOO', autocapitalize: 'characters', autocorrect: 'off' }),
       campo('Nome, como sai nas notícias', '', (v) => { novo.nome = v.trim(); }, { placeholder: 'Petrobras' }),
