@@ -17,6 +17,36 @@ export function h(nome, atributos, ...filhos) {
 export const botao = (texto, aoTocar, classe = '', atributos = {}) =>
   h(`button.botao${classe}`, { type: 'button', onclick: aoTocar, ...atributos }, texto);
 
+/* Porcentagens fáceis de ler. Chegam como "+1,2%", ou "–" sem dado. */
+
+const lerPercentual = (t) => (/^[+-]?[\d.]+,\d+%$/.test(t ?? '') ? Number(t.replace(/[%.]/g, '').replace(',', '.')) : null);
+
+export const desenho = (tag, atributos, ...filhos) => {
+  const no = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(atributos)) no.setAttribute(k, v);
+  no.append(...filhos);
+  return no;
+};
+
+/** Seta cheia para cima ou vazia para baixo, no lugar do sinal. */
+export function comSeta(t) {
+  const v = lerPercentual(t);
+  if (!v) return t ?? '–';
+  return h('span.mudou', null,
+    desenho('svg', { class: 'seta', viewBox: '0 0 10 10', role: 'img', 'aria-label': v > 0 ? 'subiu' : 'caiu' },
+      desenho('polygon', { points: v > 0 ? '5,1 9.5,9 .5,9' : '.5,1 9.5,1 5,9', fill: v > 0 ? '#000' : '#fff', stroke: '#000' })),
+    t.replace(/^[+-]/, ''));
+}
+
+/** "+0,5%" vira "100,50": quanto valem agora US$ 100 do começo do período. */
+export function cemViraram(t) {
+  const v = lerPercentual(t);
+  return v === null ? '–' : (100 + v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** "+0,39%" da carteira vira "+US$ 0,39" em cada US$ 100. */
+export const emCadaCem = (t) => t.replace(/^([+-]?)(.*)%$/, '$1US$ $2');
+
 let relogio;
 export function avisar(texto) {
   const aviso = document.querySelector('#aviso');
