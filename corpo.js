@@ -125,7 +125,7 @@ function abrirMedida(s, series) {
       seletor('Comparar com', outra?.id ?? '', [['', 'Nada'], ...outras.map((o) => [o.id, o.nome])], (id) => { outra = outras.find((o) => o.id === id); desenhar(); }),
       titulo(`Em ${dias} dias`),
       numeros([['Média', mediaDe(valores)], ['Maior', Math.max(...bons(valores))], ['Menor', Math.min(...bons(valores))]].map(([nome, v]) => ({ nome, valor: escrever(s, v) }))),
-      titulo('Média em cada dia da semana, 90 dias'), h('div.sete', null, semana.map((d) => h('div', null, h('small', null, d.nome), h('b', null, d.valor)))),
+      titulo('Média em cada dia da semana'), h('div.sete', null, semana.map((d) => h('div', null, h('small', null, d.nome), h('b', null, d.valor)))),
       h('details', null, h('summary', null, 'Ver todos os números'),
         ...valores.map((v, i) => linha(escreverDia(dataDe(series.inicio, s.valores.length - dias + i)), null, escrever(s, v))).reverse()));
   };
