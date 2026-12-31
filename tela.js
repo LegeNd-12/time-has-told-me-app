@@ -19,7 +19,7 @@ export const botao = (texto, aoTocar, classe = '', atributos = {}) =>
 
 /* Porcentagens fáceis de ler. Chegam como "+1,2%", ou "–" sem dado. */
 
-const lerPercentual = (t) => (/^[+-]?[\d.]+,\d+%$/.test(t ?? '') ? Number(t.replace(/[%.]/g, '').replace(',', '.')) : null);
+export const lerPercentual = (t) => (/^[+-]?[\d.]+,\d+%$/.test(t ?? '') ? Number(t.replace(/[%.]/g, '').replace(',', '.')) : null);
 
 export const desenho = (tag, atributos, ...filhos) => {
   const no = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -120,6 +120,24 @@ export const emOrdem = (blocos, { ordem = [], ocultar = [] } = {}) =>
 /** Linha que abre mais: nome, um detalhe curto e, à direita, um valor ou desenho. */
 export const fileira = (nome, detalhe, aoTocar, direita) => h('button.fileira', { type: 'button', onclick: aoTocar },
   h('span', null, h('b', null, nome), detalhe && h('i', null, detalhe)), direita && h('span.direita', null, direita), h('span.seta-abrir', { 'aria-hidden': 'true' }, '›'));
+
+/** Partes de um todo: uma barra só e, embaixo, quanto vale cada parte. */
+export const partes = (lista) => {
+  const total = lista.reduce((s, p) => s + p.tamanho, 0);
+  return total > 0 && h('div.partes', null,
+    h('div.barra-inteira', { 'aria-hidden': 'true' }, lista.map((p) => { const i = h('i'); i.style.flexGrow = p.tamanho; return i; })),
+    lista.map((p) => h('div.linha', null, h('b', null, h('i.amostra', { 'aria-hidden': 'true' }), p.nome), h('span', null, p.valor, h('small', null, ` ${Math.round((p.tamanho * 100) / total)}%`)))));
+};
+
+/** Lista com barras, a maior primeiro, para comparar de relance. */
+export const barrasDe = (lista) => {
+  const maior = Math.max(...lista.map((p) => Math.abs(p.tamanho)));
+  return h('div.comparar', null, lista.map((p) => {
+    const barra = h('i.barra', { 'aria-hidden': 'true' });
+    barra.style.width = `${maior ? (Math.abs(p.tamanho) * 100) / maior : 0}%`;
+    return h('div', null, h('span', null, h('b', null, p.nome), h('b', null, p.valor)), barra, p.nota && h('small', null, p.nota));
+  }));
+};
 
 export const linkSeguro = (link) => (/^https?:\/\//.test(link ?? '') ? link : undefined);
 

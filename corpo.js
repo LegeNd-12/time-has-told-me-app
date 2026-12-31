@@ -97,12 +97,56 @@ function leituraDe(s, inicio, quantos) {
     const mostrado = i ?? ultimo;
     valor.replaceChildren(escrever(s, valores[mostrado]), h('small', null, unidade(s)));
     nota.textContent = i === null
-      ? `média ${escrever(s, media)}${mediaAntes === null ? '' : ` · nos ${quantos} dias antes, ${escrever(s, mediaAntes)}`}`
+      ? `média em ${quantos} dias: ${escrever(s, media)}${mediaAntes === null ? '' : ` · antes, ${escrever(s, mediaAntes)}`}`
       : escreverDia(dataDe(inicio, s.valores.length - quantos + i));
   };
   mostrar(null);
   return { valor, nota, mostrar };
 }
+
+/** Compara o último valor com o habitual: a média dos 28 dias anteriores, com a variação comum em torno dela. */
+export function comparar(s) {
+  // O que se soma ao longo do dia só vale com o dia completo: hoje fica de fora.
+  const ultimo = (SOMADOS.includes(s.id) ? s.valores.slice(0, -1) : s.valores).findLastIndex((v) => v !== null);
+  const antes = bons(s.valores.slice(Math.max(0, ultimo - 28), Math.max(0, ultimo)));
+  if (ultimo < 0 || antes.length < 7) return null;
+  const valor = s.valores[ultimo];
+  const media = mediaDe(antes);
+  const desvio = Math.sqrt(mediaDe(antes.map((v) => (v - media) ** 2)));
+  const diferenca = valor - media;
+  const [menor, maior] = [Math.min(valor, ...antes), Math.max(valor, ...antes)];
+  const lugar = (v) => ((Math.max(menor, Math.min(maior, v)) - menor) * 100) / (maior - menor || 1);
+  const minutos = Math.round(Math.abs(diferenca) * 60);
+  const tempo = minutos < 60 ? `${minutos} min` : duracao(Math.abs(diferenca));
+  const numero = escrever(s, Math.abs(diferenca));
+  const nada = ['horas', 'relógio'].includes(s.unidade) ? minutos === 0 : !/[1-9]/.test(numero);
+  const quanto = s.unidade === 'relógio' ? `${tempo} mais ${diferenca > 0 ? 'tarde' : 'cedo'}`
+    : `${s.unidade === 'horas' ? tempo : s.unidade === 'de 100' ? `${numero} ${numero === '1' ? 'ponto' : 'pontos'}` : numero + unidade(s)} a ${diferenca > 0 ? 'mais' : 'menos'}`;
+  const atraso = s.valores.length - 1 - ultimo;
+  return {
+    fora: !nada && Math.abs(diferenca) > desvio, habitual: escrever(s, media), texto: escrever(s, valor), atraso,
+    frase: nada ? 'igual ao seu habitual' : `${quanto} que o seu habitual`,
+    regua: () => {
+      const faixa = h('i.faixa');
+      const ponto = h('i.agora');
+      faixa.style.left = `${lugar(media - desvio)}%`;
+      faixa.style.right = `${100 - lugar(media + desvio)}%`;
+      ponto.style.left = `${lugar(valor)}%`;
+      return h('span.regua', { 'aria-hidden': 'true' }, faixa, ponto);
+    },
+  };
+}
+const quando = (c, series) => (c.atraso === 0 ? '' : c.atraso === 1 ? 'ontem, ' : `${escreverDia(dataDe(series.inicio, 89 - c.atraso))}, `);
+
+/** O que é cada medida que não se explica pelo nome. */
+const O_QUE_E = {
+  nota: 'Nota que o Garmin dá para a noite, de 0 a 100.',
+  vfc: 'Variabilidade da frequência cardíaca: quanto muda o intervalo entre as batidas durante o sono, em milissegundos.',
+  repouso: 'Batidas do coração por minuto quando você está em repouso.',
+  energia: 'Body Battery: a estimativa do Garmin para a sua reserva de energia, de 0 a 100. Aqui, o ponto mais alto do dia.',
+  estresse: 'Estimativa do Garmin a partir da variação das batidas, de 0 a 100. Mede o corpo, não o que você sente.',
+  intensos: 'Minutos de atividade moderada ou forte, contados pelo Garmin.',
+};
 
 const temDados = (s) => bons(s.valores.slice(-dias)).length > 1;
 
@@ -118,11 +162,25 @@ function cartao(s, series) {
     !localStorage.getItem('sabe-arrastar') && h('p.nota', null, 'Arraste o dedo no gráfico para ver cada dia.'));
 }
 
-/** Nome, média, desenho pequeno e o último valor. Tocar abre o gráfico. */
-const emLinha = (s, series) => {
-  const { valor } = leituraDe(s, series.inicio, dias);
-  return fileira(s.nome, `média ${escrever(s, mediaDe(s.valores.slice(-dias)))}`, () => abrirMedida(s, series), [miniatura(s, dias), valor]);
-};
+/** Nome, valor, onde ele cai no seu habitual e a diferença em palavras. Tocar abre o gráfico. */
+const emLinha = ({ s, c }, series) => h('button.comparado', { type: 'button', onclick: () => abrirMedida(s, series) },
+  h('span', null, h('b', null, s.nome), h('b', null, c?.texto ?? escrever(s, bons(s.valores).at(-1)))),
+  c?.regua(), h('i', null, c ? quando(c, series) + c.frase : 'Ainda faltam dias para saber o seu habitual.'));
+
+const legendaDaRegua = () => h('p.nota.legenda-regua', null, h('i.amostra-faixa'), 'o seu habitual ', h('i.amostra-ponto'), 'agora');
+
+const juntarNomes = (nomes) => (nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes[0]);
+
+/** A tela inteira em uma frase. */
+function emUmaFrase(medidas) {
+  const [{ s, c }] = medidas;
+  if (s.id === 'sono' && c) return [`Você dormiu ${c.texto}, `, h('b', null, c.frase), '.'];
+  const comparadas = medidas.filter((m) => m.c);
+  if (!comparadas.length) return null;
+  const fora = comparadas.filter((m) => m.c.fora).map((m) => m.s.nome);
+  if (!fora.length) return 'Tudo dentro do seu habitual.';
+  return fora.length > 3 ? `${fora.length} medidas fora do seu habitual.` : `Fora do seu habitual: ${juntarNomes(fora)}.`;
+}
 
 function abrirMedida(s, series) {
   const lugar = h('div');
@@ -135,7 +193,10 @@ function abrirMedida(s, series) {
     for (const p of partes) p.g = graficoVivo(p.m, series.inicio, dias, (i) => partes.forEach((q) => { q.g.marcar(i); q.leitura.mostrar(i); }));
     const valores = s.valores.slice(-dias);
     const semana = SEMANA.map((nome, d) => ({ nome, valor: escrever(s, mediaDe(s.valores.filter((_, i) => dataDe(series.inicio, i).getDay() === d))) }));
+    const c = comparar(s);
     lugar.replaceChildren(
+      c ? h('div.comparado.solto', null, h('span', null, h('b', null, c.texto), h('i', null, `habitual: ${c.habitual}`)), c.regua(), h('i', null, quando(c, series) + c.frase)) : '',
+      O_QUE_E[s.id] ? h('p.nota', null, O_QUE_E[s.id]) : '',
       periodos(desenhar),
       ...partes.map(({ m, leitura, g }) => h('section.medida.grande-medida', null, h('div.cabeca', null, h('span.nome', null, juntas.length > 1 && h('h3', null, m.nome), leitura.nota), leitura.valor), g.no)),
       seletor('Comparar com', outra?.id ?? '', [['', 'Nada'], ...outras.map((o) => [o.id, o.nome])], (id) => { outra = outras.find((o) => o.id === id); desenhar(); }),
@@ -149,16 +210,6 @@ function abrirMedida(s, series) {
   abrirFolha(h('h2', null, s.nome), lugar);
 }
 
-/** Desenho pequeno, só para ver o rumo. */
-function miniatura(s, quantos) {
-  const v = s.valores.slice(-quantos);
-  const b = bons(v);
-  if (b.length < 3) return null;
-  const [menor, maior] = [Math.min(...b), Math.max(...b)];
-  const pontos = v.map((n, i) => n !== null && `${(i * 100) / (quantos - 1)},${(36 - ((n - menor) / (maior - menor || 1)) * 32).toFixed(1)}`).filter(Boolean).join(' ');
-  return desenho('svg', { class: 'miniatura', viewBox: '-1 0 102 40', preserveAspectRatio: 'none', role: 'img', 'aria-label': `${s.nome}, ${quantos} dias` }, desenho('polyline', { points: pontos }));
-}
-
 export function telaCorpo(edicao, config, acoes, redesenhar) {
   const { corpo, treino } = edicao.conteudo;
   if (!corpo && !treino) return [h('h1', null, 'O Corpo'), h('p.nota', null, 'Esta edição veio sem dados do relógio. Confira se O Corpo está ligado em Ajustes, Seções.')];
@@ -168,7 +219,8 @@ export function telaCorpo(edicao, config, acoes, redesenhar) {
   const doGrupo = series?.itens.filter((s) => s.grupo === grupo && !fora.includes(s.id) && temDados(s)) ?? [];
   const blocos = corpo && TIPOS.corpo(corpo);
   const doTreino = treino && TIPOS.treino(treino);
-  const [principal, ...outras] = doGrupo;
+  const [principal, ...outras] = doGrupo.map((s) => ({ s, c: comparar(s) }));
+  const lista = (nome, medidas) => medidas.length > 0 && [titulo(nome), medidas.map((m) => emLinha(m, series))];
   return [
     h('h1', null, 'O Corpo'),
     h('div.trocar', { role: 'group', 'aria-label': 'Assunto' }, Object.entries(GRUPOS).map(([id, nome]) => botao(nome, () => { grupo = id; redesenhar(); }, '', { 'aria-pressed': String(grupo === id) }))),
@@ -176,9 +228,13 @@ export function telaCorpo(edicao, config, acoes, redesenhar) {
       fileira('Mais sobre a semana', 'zonas, passos e condicionamento', () => abrirFolha(h('h1', null, 'Sua semana'), doTreino.medidas, doTreino.zonas, doTreino.condicionamento))]
       : h('p.nota', null, 'Sem treinos nesta edição.')),
     grupo !== 'treinos' && (principal ? [
-      cartao(principal, series), periodos(redesenhar),
+      h('p.frase', null, emUmaFrase([principal, ...outras])),
+      cartao(principal.s, series), periodos(redesenhar),
       grupo === 'sono' && blocos && fileira('Como foi a noite', corpo.sono?.detalhe, () => abrirFolha(h('h1', null, 'Como foi a noite'), Object.values(blocos))),
-      outras.map((s) => emLinha(s, series))]
+      outras.some((m) => m.c) && legendaDaRegua(),
+      lista('Fora do habitual', outras.filter((m) => m.c?.fora)),
+      lista('Dentro do habitual', outras.filter((m) => m.c && !m.c.fora)),
+      lista('Sem comparação ainda', outras.filter((m) => !m.c))]
       : blocos ? [grupo === 'sono' && [blocos.sono, blocos.fases], grupo === 'recuperacao' && blocos.medidas, h('p.nota', null, series ? 'Sem medidas neste período.' : 'Os gráficos chegam com o próximo jornal.')]
         : h('p.nota', null, 'Sem medidas nesta edição.')),
   ];

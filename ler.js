@@ -1,6 +1,6 @@
 // A edição na tela do iPhone. `leitor` sabe desenhar cada parte dela; as outras telas reaproveitam.
 
-import { abrirFolha, botao, botoesDeLetra, emOrdem, fileira, foto, h, linkSeguro } from './tela.js';
+import { abrirFolha, botao, botoesDeLetra, emOrdem, fileira, foto, h, linkSeguro, partes } from './tela.js';
 
 const dia = (iso, opcoes) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-BR', opcoes);
 export const diaCurto = (iso) => dia(iso, { weekday: 'short', day: 'numeric', month: 'short' }).replaceAll('.', '');
@@ -11,7 +11,9 @@ export const mancheteDe = ({ manchete, principal }) => ({ ...principal, titulo: 
 export const linha = (nome, detalhe, valor) => h('div.linha', null, h('div', null, h('b', null, nome), detalhe && h('i', null, detalhe)), h('span', null, valor));
 export const numeros = (medidas) => (medidas?.length ? h('div.numeros', null, medidas.map((m) =>
   h('div', null, h('strong', null, m.valor), h('small', null, m.nome), h('i', null, m.unidade ?? m.variacao ?? m.nota ?? m.habitual)))) : null);
-const faixas = (partes) => numeros(partes?.map((p) => ({ nome: p.nome, valor: p.minutos, unidade: 'min' })));
+const emHoras = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`);
+const faixas = (lista) => lista?.length && partes(lista.map((p) => ({ nome: p.nome, valor: emHoras(p.minutos), tamanho: p.minutos })));
+const minutosDeLeitura = (texto) => Math.max(1, Math.round(texto.join(' ').split(/\s+/).length / 200));
 
 /** Matéria aberta. `texto` são os parágrafos, quando o jornal liberou. */
 export function abrirMateria(n, texto, { gostar, guardar, guardada }) {
@@ -23,7 +25,7 @@ export function abrirMateria(n, texto, { gostar, guardar, guardada }) {
   };
   const nome = () => (guardada(n) ? 'Guardada ✓' : 'Guardar');
   abrirFolha(
-    h('div.alto', null, h('small', null, n.fonte), botoesDeLetra()),
+    h('div.alto', null, h('small', null, n.fonte, texto && ` · ${minutosDeLeitura(texto)} min de leitura`), botoesDeLetra()),
     h('h2', null, n.titulo),
     texto ? texto.map((p) => h('p.texto', null, p)) : [
       n.resumo && h('p.texto', null, n.resumo),
@@ -42,10 +44,23 @@ export function abrirMateria(n, texto, { gostar, guardar, guardada }) {
 /** `acoes`: gostar, guardar e guardada, de app.js; `ir`, para mudar de tela. */
 export function leitor(edicao, acoes) {
   const abrir = (n) => abrirMateria(n, edicao.materias?.[n.materia]?.paragrafos, acoes);
-  const noticia = (n, { imagem } = {}) => h('button.noticia', { type: 'button', onclick: () => abrir(n) },
+  const origem = (n) => h('small', null, [n.fonte, n.editoria !== n.fonte && !n.fonte?.includes(n.editoria) && n.editoria].filter(Boolean).join(' · '));
+  /** Título e o começo do texto. A foto vai grande no alto ou pequena ao lado. */
+  const noticia = (n, { imagem } = {}) => h(`button.noticia${imagem ? '.aberta' : ''}`, { type: 'button', onclick: () => abrir(n) },
     imagem && foto(n.imagem),
-    h('small', null, [n.fonte, n.editoria !== n.fonte && !n.fonte?.includes(n.editoria) && n.editoria].filter(Boolean).join(' · ')),
-    h('h3', null, n.titulo));
+    h('span', null, origem(n), h('h3', null, n.titulo), n.resumo && h('p', null, n.resumo)),
+    !imagem && foto(n.imagem));
+
+  const cadaJornal = (fato) => abrirFolha(h('h1', null, 'Em cada jornal'), fato.map((n) => noticia(n)));
+  /** Um cartão por assunto, para passar com o dedo. */
+  const carta = ({ n, area, fato }) => h('button.carta', { type: 'button', onclick: () => (fato ? cadaJornal(fato) : abrir(n)) },
+    foto(n.imagem),
+    area && h('span.etiqueta', null, area),
+    !n.estudo && origem(n),
+    h('h3', null, n.titulo),
+    n.estudo && n.resumo && h('small', null, 'Conclusão'),
+    n.resumo && h('p', null, n.resumo),
+    h('b.pe', null, fato ? `Ver como ${fato.length} jornais deram ›` : n.estudo ? n.fonte : 'Ler ›'));
 
   const filme = (f) => [titulo('Filme do dia'), h('div.album.filme', null, foto(f.imagem) ?? h('div'),
     h('div', null, h('h3', null, f.titulo), h('b', null, f.diretor), h('p.nota', null, f.detalhe), h('p', null, f.resumo), h('p.nota', null, f.motivo),
@@ -79,7 +94,7 @@ export function leitor(edicao, acoes) {
       medidas: numeros(medidas),
       detalhe: tabela?.map((l) => linha(l.nome, l.habitual && l.habitual !== '–' && `habitual: ${l.habitual}`, l.valor)) }),
     treino: ({ resumo, medidas, zonas, treinos, condicionamento }) => ({
-      resumo: [h('p.grande', null, resumo.total), h('p.nota', null, `Em 7 dias: ${resumo.detalhe}`)],
+      resumo: [h('p.grande', null, resumo.total), h('p.nota', null, `em 7 dias: ${resumo.detalhe}`, resumo.habitual && h('br'), resumo.habitual)],
       medidas: numeros(medidas),
       zonas: zonas?.length && [titulo('Zonas cardíacas'), faixas(zonas)],
       treinos: treinos?.length && [titulo('Treinos recentes'), treinos.map((t) => linha(t.tipo, [t.quando, t.detalhe].filter(Boolean).join(' · '), t.duracao))],
@@ -95,10 +110,9 @@ export function leitor(edicao, acoes) {
     const partes = TIPOS[s.tipo](edicao.conteudo[s.id]);
     return emOrdem(partes, s).map((nome) => partes[nome]);
   };
-  return { abrir, noticia, abrirFilme, aula, TIPOS, blocos };
+  return { abrir, noticia, carta, abrirFilme, aula, TIPOS, blocos };
 }
 
-const NA_PAGINA = 3; // títulos de cada seção antes de "Ver"
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 /** Uma linha que resume as seções de dados; o conteúdo abre no toque. */
@@ -109,17 +123,17 @@ const RESUMOS = {
   almanaque: ({ frase, palavra, filme, album }) => [frase && 'frase', palavra && 'palavra', filme && 'filme', album && 'álbum'].filter(Boolean).join(', '),
 };
 
-/** Os títulos que representam a seção, os mais importantes primeiro. */
-function titulosDe(s, dados) {
+/** Tudo o que a seção tem, um cartão para cada, os mais importantes primeiro. */
+function cartasDe(s, dados) {
   const tem = (bloco) => !s.ocultar?.includes(bloco);
-  if (s.tipo === 'comparacao') return [...(tem('fatos') ? dados.fatos ?? [] : []).map((f) => f[0]), ...(tem('exclusivas') ? dados.exclusivas ?? [] : [])];
-  const grupos = dados.grupos ?? [];
-  const primeiros = grupos.map((g) => g.itens[0]);
-  return [...primeiros, ...grupos.flatMap((g) => g.itens.slice(1)), ...(tem('noticias') ? [dados.destaque, ...(dados.itens ?? [])] : [])].filter(Boolean);
+  if (s.tipo === 'comparacao') return [...(tem('fatos') ? dados.fatos ?? [] : []).map((fato) => ({ n: fato[0], fato })), ...(tem('exclusivas') ? dados.exclusivas ?? [] : []).map((n) => ({ n, area: 'Só um publicou' }))];
+  const grupos = (tem('grupos') ? dados.grupos ?? [] : []).map((g) => g.itens.map((n) => ({ n, area: g.nome })));
+  const soltas = (tem('noticias') ? [dados.destaque, ...(dados.itens ?? [])] : []).filter(Boolean).map((n) => ({ n }));
+  return [...grupos.flatMap((g) => g.slice(0, 1)), ...grupos.flatMap((g) => g.slice(1)), ...soltas];
 }
 
 export function telaDaEdicao(edicao, jornal, acoes) {
-  const { TIPOS, blocos, noticia } = leitor(edicao, acoes);
+  const { TIPOS, blocos, noticia, carta } = leitor(edicao, acoes);
   return jornal.secoes.filter((s) => edicao.conteudo[s.id] && TIPOS[s.tipo]).map((s) => {
     const dados = edicao.conteudo[s.id];
     if (s.tipo === 'capa') {
@@ -129,9 +143,9 @@ export function telaDaEdicao(edicao, jornal, acoes) {
     }
     const abrir = () => abrirFolha(h('h1', null, s.titulo), blocos(s));
     if (RESUMOS[s.tipo]) return fileira(s.titulo, RESUMOS[s.tipo](dados), abrir);
-    const titulos = titulosDe(s, dados);
+    const cartas = cartasDe(s, dados);
     return h('section.secao', null,
-      h('button.titulo', { type: 'button', onclick: abrir }, h('h1', null, s.titulo), h('span', null, `Ver ${titulos.length > NA_PAGINA ? `os ${titulos.length}` : 'tudo'} ›`)),
-      titulos.slice(0, NA_PAGINA).map((n) => noticia(n)));
+      h('button.titulo', { type: 'button', onclick: abrir }, h('h1', null, s.titulo), h('span', null, cartas.length > 1 ? `Ver os ${cartas.length} ›` : 'Ver tudo ›')),
+      cartas.length > 0 && h('div.trilho', null, cartas.map(carta)));
   });
 }
