@@ -1,0 +1,167 @@
+// O Corpo: gráficos dos últimos 90 dias, para arrastar o dedo e ler cada dia.
+
+import { abrirFolha, botao, desenho, h, seletor } from './tela.js';
+import { leitor, linha, numeros, titulo } from './ler.js';
+
+const GRUPOS = { sono: 'Sono', recuperacao: 'Recuperação', movimento: 'Movimento', treinos: 'Treinos' };
+const PERIODOS = [7, 28, 90];
+const SOMADOS = ['passos', 'kcal', 'andares', 'intensos', 'treino']; // contam do zero, então viram barras
+const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+let grupo = 'sono';
+let dias = Number(localStorage.getItem('periodo')) || 28;
+
+const bons = (valores) => valores.filter((v) => v !== null);
+const mediaDe = (valores) => { const b = bons(valores); return b.length ? b.reduce((s, v) => s + v, 0) / b.length : null; };
+const relogio = (v) => { const m = Math.round(((v + 12) % 24) * 60) % 1440; return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
+const duracao = (v) => { const m = Math.round(v * 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
+
+/** Escreve um valor como gente: 7h39, 23h15, 6.500. */
+export function escrever(s, v) {
+  if (v === null) return '–';
+  if (s.unidade === 'relógio') return relogio(v);
+  if (s.unidade === 'horas') return duracao(v);
+  return v.toLocaleString('pt-BR', { minimumFractionDigits: s.casas, maximumFractionDigits: s.casas });
+}
+const unidade = (s) => (['relógio', 'horas'].includes(s.unidade) || s.unidade === s.nome.toLowerCase() ? '' : ` ${s.unidade}`);
+
+const dataDe = (inicio, i) => { const d = new Date(`${inicio}T12:00:00`); d.setDate(d.getDate() + i); return d; };
+const escreverDia = (d) => d.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replaceAll('.', '');
+
+/** Gráfico que segue o dedo. `aoMarcar(i)` recebe o dia tocado, ou null quando solta. */
+function graficoVivo(s, inicio, quantos, aoMarcar) {
+  const comeco = s.valores.length - quantos;
+  const valores = s.valores.slice(-quantos);
+  const presentes = bons(valores);
+  const barras = SOMADOS.includes(s.id);
+  const [menor, maior] = barras ? [0, Math.max(1, ...presentes)] : [Math.min(...presentes), Math.max(...presentes)];
+  const folga = barras ? 0 : (maior - menor || 1) * 0.12;
+  const passo = 1000 / quantos;
+  const x = (i) => (i + 0.5) * passo;
+  const y = (v) => 300 - ((v - menor + folga) / (maior - menor + 2 * folga || 1)) * 300;
+  const media = mediaDe(valores);
+  const trechos = valores.reduce((t, v, i) => { if (v === null) t.push([]); else t.at(-1).push([x(i), y(v)]); return t; }, [[]]).filter((t) => t.length);
+  const marcas = barras
+    ? valores.map((v, i) => v !== null && desenho('rect', { x: i * passo + passo * 0.14, y: y(v), width: passo * 0.72, height: 300 - y(v) })).filter(Boolean)
+    : trechos.map((t) => desenho('polyline', { points: (t.length > 1 ? t : [[t[0][0] - passo * 0.2, t[0][1]], [t[0][0] + passo * 0.2, t[0][1]]]).map((p) => p.map((n) => n.toFixed(1)).join(',')).join(' ') }));
+  const cursor = h('i.cursor', { hidden: true });
+  const ponto = h('i.ponto', { hidden: true });
+  const area = h('div.area', {
+    role: 'slider', tabindex: 0, 'aria-label': `${s.nome}, dia a dia`, 'aria-valuemin': 0, 'aria-valuemax': quantos - 1, 'aria-valuenow': quantos - 1,
+  }, desenho('svg', { viewBox: '0 0 1000 300', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+    ...marcas, desenho('line', { class: 'medio', x1: 0, x2: 1000, y1: y(media), y2: y(media) })), cursor, ponto);
+
+  const marcar = (i) => {
+    const v = i === null ? null : valores[i];
+    cursor.hidden = i === null;
+    ponto.hidden = v === null || barras;
+    if (i === null) return;
+    cursor.style.left = `${x(i) / 10}%`;
+    ponto.style.left = `${x(i) / 10}%`;
+    if (v !== null) ponto.style.top = `${y(v) / 3}%`;
+    area.setAttribute('aria-valuenow', i);
+    area.setAttribute('aria-valuetext', `${escreverDia(dataDe(inicio, comeco + i))}: ${escrever(s, v)}`);
+  };
+  let atual = null;
+  const avisar = (i) => { if (i !== atual) { atual = i; aoMarcar(i); } };
+  const noDedo = (e) => { const r = area.getBoundingClientRect(); avisar(Math.max(0, Math.min(quantos - 1, Math.floor(((e.clientX - r.left) / r.width) * quantos)))); };
+  area.addEventListener('pointerdown', (e) => { if (e.isPrimary) { area.setPointerCapture(e.pointerId); noDedo(e); } });
+  area.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || area.hasPointerCapture(e.pointerId)) noDedo(e); });
+  for (const fim of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) area.addEventListener(fim, () => avisar(null));
+  area.addEventListener('keydown', (e) => {
+    const anda = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!anda) return;
+    e.preventDefault();
+    avisar(Math.max(0, Math.min(quantos - 1, (atual ?? quantos - 1) + anda)));
+  });
+  return { marcar, valores, comeco, no: h('div.vivo', null, area,
+    h('div.escala', null, h('span', null, escrever(s, Math.max(...presentes))), h('span', null, barras ? '0' : escrever(s, Math.min(...presentes)))),
+    h('p', null, h('span', null, escreverDia(dataDe(inicio, comeco))), h('span', null, escreverDia(dataDe(inicio, s.valores.length - 1))))) };
+}
+
+/** Valor em destaque e a média; ao arrastar, mostra o dia tocado. */
+function leituraDe(s, inicio, quantos) {
+  const valores = s.valores.slice(-quantos);
+  const ultimo = valores.findLastIndex((v) => v !== null);
+  const media = mediaDe(valores);
+  const antes = s.valores.slice(-2 * quantos, -quantos);
+  const mediaAntes = bons(antes).length >= quantos / 2 ? mediaDe(antes) : null;
+  const valor = h('strong');
+  const nota = h('i');
+  const mostrar = (i) => {
+    const mostrado = i ?? ultimo;
+    valor.replaceChildren(escrever(s, valores[mostrado]), h('small', null, unidade(s)));
+    nota.textContent = i === null
+      ? `média ${escrever(s, media)}${mediaAntes === null ? '' : ` · nos ${quantos} dias antes, ${escrever(s, mediaAntes)}`}`
+      : escreverDia(dataDe(inicio, s.valores.length - quantos + i));
+  };
+  mostrar(null);
+  return { valor, nota, mostrar };
+}
+
+const temDados = (s) => bons(s.valores.slice(-dias)).length > 1;
+
+function cartao(s, series) {
+  const leitura = leituraDe(s, series.inicio, dias);
+  const g = graficoVivo(s, series.inicio, dias, (i) => { g.marcar(i); leitura.mostrar(i); });
+  return h('section.medida', null,
+    h('button', { type: 'button', onclick: () => abrirMedida(s, series) }, h('span', null, h('h3', null, s.nome), leitura.nota), leitura.valor),
+    g.no);
+}
+
+function abrirMedida(s, series) {
+  const lugar = h('div');
+  const outras = series.itens.filter((o) => o !== s && temDados(o));
+  let outra = null;
+  const desenhar = () => {
+    const juntas = [s, outra].filter(Boolean);
+    // Medidas diferentes ficam em gráficos separados, um sobre o outro, com o mesmo cursor.
+    const partes = juntas.map((m) => ({ m, leitura: leituraDe(m, series.inicio, dias) }));
+    for (const p of partes) p.g = graficoVivo(p.m, series.inicio, dias, (i) => partes.forEach((q) => { q.g.marcar(i); q.leitura.mostrar(i); }));
+    const valores = s.valores.slice(-dias);
+    const semana = SEMANA.map((nome, d) => ({ nome, valor: escrever(s, mediaDe(s.valores.filter((_, i) => dataDe(series.inicio, i).getDay() === d))) }));
+    lugar.replaceChildren(
+      ...partes.map(({ m, leitura, g }) => h('section.medida.grande-medida', null, h('div.cabeca', null, h('span.nome', null, juntas.length > 1 && h('h3', null, m.nome), leitura.nota), leitura.valor), g.no)),
+      seletor('Comparar com', outra?.id ?? '', [['', 'Nada'], ...outras.map((o) => [o.id, o.nome])], (id) => { outra = outras.find((o) => o.id === id); desenhar(); }),
+      titulo(`Em ${dias} dias`),
+      numeros([['Média', mediaDe(valores)], ['Maior', Math.max(...bons(valores))], ['Menor', Math.min(...bons(valores))]].map(([nome, v]) => ({ nome, valor: escrever(s, v) }))),
+      titulo('Média em cada dia da semana, 90 dias'), h('div.sete', null, semana.map((d) => h('div', null, h('small', null, d.nome), h('b', null, d.valor)))),
+      h('details', null, h('summary', null, 'Ver todos os números'),
+        ...valores.map((v, i) => linha(escreverDia(dataDe(series.inicio, s.valores.length - dias + i)), null, escrever(s, v))).reverse()));
+  };
+  desenhar();
+  abrirFolha(h('h2', null, s.nome), lugar);
+}
+
+/** Linha pequena para a tela Hoje. */
+export function miniatura(s, quantos = 14) {
+  const v = s.valores.slice(-quantos);
+  const b = bons(v);
+  if (b.length < 3) return null;
+  const [menor, maior] = [Math.min(...b), Math.max(...b)];
+  const pontos = v.map((n, i) => n !== null && `${(i * 100) / (quantos - 1)},${(36 - ((n - menor) / (maior - menor || 1)) * 32).toFixed(1)}`).filter(Boolean).join(' ');
+  return desenho('svg', { class: 'miniatura', viewBox: '-1 0 102 40', preserveAspectRatio: 'none', role: 'img', 'aria-label': `${s.nome}, ${quantos} dias` }, desenho('polyline', { points: pontos }));
+}
+
+export function telaCorpo(edicao, config, acoes, redesenhar) {
+  const { corpo, treino } = edicao.conteudo;
+  if (!corpo && !treino) return [h('h1', null, 'O Corpo'), h('p.nota', null, 'Esta edição veio sem dados do relógio. Confira se O Corpo está ligado em Ajustes, Seções.')];
+  const { TIPOS } = leitor(edicao, acoes);
+  const series = corpo?.series;
+  const fora = config.jornal.app?.semGraficos ?? [];
+  const doGrupo = series?.itens.filter((s) => s.grupo === grupo && !fora.includes(s.id) && temDados(s)) ?? [];
+  const blocos = corpo && TIPOS.corpo(corpo);
+  return [
+    h('h1', null, 'O Corpo'),
+    h('div.fixo', null,
+      h('div.trocar', { role: 'group', 'aria-label': 'Assunto' }, Object.entries(GRUPOS).map(([id, nome]) => botao(nome, () => { grupo = id; redesenhar(); }, '', { 'aria-pressed': String(grupo === id) }))),
+      series && grupo !== 'treinos' && h('div.trocar.fino', { role: 'group', 'aria-label': 'Período' }, PERIODOS.map((n) => botao(`${n} dias`, () => { dias = n; localStorage.setItem('periodo', n); redesenhar(); }, '', { 'aria-pressed': String(dias === n) })))),
+    grupo === 'sono' && blocos && [blocos.sono, blocos.fases],
+    grupo === 'recuperacao' && blocos?.medidas,
+    grupo === 'treinos' && (treino ? Object.values(TIPOS.treino(treino)) : h('p.nota', null, 'Sem treinos nesta edição.')),
+    grupo !== 'treinos' && (series ? [h('p.nota', null, 'Arraste o dedo no gráfico para ver cada dia. Toque no nome para comparar.'), doGrupo.map((s) => cartao(s, series)),
+      !doGrupo.length && h('p.nota', null, 'Sem medidas neste período.')]
+      : h('p.nota', null, 'Os gráficos chegam com o próximo jornal.')),
+    grupo === 'sono' && blocos?.detalhe?.length > 0 && [titulo('Em detalhe, esta noite'), blocos.detalhe],
+  ];
+}

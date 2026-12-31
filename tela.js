@@ -56,6 +56,64 @@ export function avisar(texto) {
   relogio = setTimeout(() => aviso.classList.remove('visivel'), 4500);
 }
 
+/* Folhas: telas que sobem por cima. Cada uma entra no histórico, então o gesto de voltar do iPhone fecha. */
+
+export const semMovimento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const folha = document.querySelector('#folha');
+const progresso = h('i.progresso');
+const pilha = [];
+let saindo;
+
+function mostrarFolha() {
+  clearTimeout(saindo);
+  folha.classList.remove('saindo');
+  folha.replaceChildren(pilha.at(-1).no);
+  if (!folha.open) folha.showModal();
+  folha.scrollTop = pilha.at(-1).rolagem;
+  medirLeitura();
+}
+
+export function abrirFolha(...conteudo) {
+  if (pilha.length) pilha.at(-1).rolagem = folha.scrollTop;
+  pilha.push({ rolagem: 0, no: h('div.pagina', null, h('div.fechar', null, botao('‹ Voltar', () => history.back())), conteudo) });
+  mostrarFolha();
+  history.pushState({ ...history.state, folha: pilha.length }, '');
+}
+
+/** Volta até restarem `quantas` folhas abertas. */
+export function voltarFolhas(quantas) {
+  if (pilha.length <= quantas) return;
+  pilha.length = quantas;
+  if (quantas) { mostrarFolha(); return; }
+  folha.classList.add('saindo');
+  saindo = setTimeout(() => { folha.close(); folha.classList.remove('saindo'); folha.replaceChildren(); }, semMovimento() ? 0 : 230);
+}
+
+/** A linha preta no alto mostra quanto já foi lido. */
+function medirLeitura() {
+  const barra = folha.querySelector('.fechar');
+  if (barra && !barra.contains(progresso)) barra.append(progresso);
+  const total = folha.scrollHeight - folha.clientHeight;
+  progresso.style.transform = `scaleX(${total > 40 ? Math.min(1, folha.scrollTop / total) : 0})`;
+}
+folha.addEventListener('scroll', medirLeitura, { passive: true });
+folha.addEventListener('cancel', (e) => { e.preventDefault(); history.back(); });
+
+/* Tamanho da letra das matérias, guardado neste aparelho. */
+const TAMANHOS = [17, 19, 21, 24];
+const letra = () => Number(localStorage.getItem('letra')) || 19;
+export const aplicarLetra = () => document.documentElement.style.setProperty('--leitura', `${letra()}px`);
+export const botoesDeLetra = () => h('div.letras', null, [[-1, 'A', 'Diminuir a letra'], [1, 'A', 'Aumentar a letra']].map(([passo, texto, nome]) =>
+  botao(texto, () => {
+    const i = TAMANHOS.indexOf(letra()) + passo;
+    localStorage.setItem('letra', TAMANHOS[Math.max(0, Math.min(TAMANHOS.length - 1, i))]);
+    aplicarLetra();
+  }, '.miudo', { 'aria-label': nome })));
+
+/** Ordem e blocos escondidos valem no Kindle e aqui. */
+export const emOrdem = (blocos, { ordem = [], ocultar = [] } = {}) =>
+  [...ordem.filter((n) => n in blocos), ...Object.keys(blocos).filter((n) => !ordem.includes(n))].filter((n) => !ocultar.includes(n));
+
 export const linkSeguro = (link) => (/^https?:\/\//.test(link ?? '') ? link : undefined);
 
 export const foto = (src) => (/^https:\/\//.test(src ?? '')
@@ -73,13 +131,32 @@ export const seletor = (rotulo, valor, opcoes, aoMudar) => {
       lista.map(([v, nome]) => h('option', { value: v, selected: String(v) === String(valor) }, nome))));
 };
 
+/** Quantidade com − e +. */
+export function contador(nome, valor, [menor, maior], aoMudar) {
+  const numero = h('b', { 'aria-live': 'polite' }, valor);
+  const botoes = [-1, 1].map((passo) => botao(passo < 0 ? '−' : '+', () => {
+    valor = Math.max(menor, Math.min(maior, valor + passo));
+    numero.textContent = valor;
+    limites();
+    aoMudar(valor);
+  }, '.miudo', { 'aria-label': `${passo < 0 ? 'Menos' : 'Mais'}: ${nome}` }));
+  const limites = () => { botoes[0].disabled = valor <= menor; botoes[1].disabled = valor >= maior; };
+  limites();
+  return h('div.opcao.contador', null, h('span', null, nome), botoes[0], numero, botoes[1]);
+}
+
+/** Setas que mudam a posição de um item na lista. */
+export const setas = (lista, i, nome, mudou, primeiro = 0) => [[-1, '↑', 'Subir'], [1, '↓', 'Descer']].map(([passo, seta, verbo]) =>
+  botao(seta, () => { lista.splice(i + passo, 0, lista.splice(i, 1)[0]); mudou(); }, '.miudo', {
+    disabled: passo < 0 ? i <= primeiro : i >= lista.length - 1, 'aria-label': `${verbo} ${nome}` }));
+
 export const chaveLiga = (ligado, aoMudar, nome) =>
   h('input.chave', { type: 'checkbox', checked: ligado, 'aria-label': nome, onchange: (e) => aoMudar(e.target.checked) });
 
 export const opcao = (nome, ligado, aoMudar) => h('label.opcao', null, h('span', null, nome), chaveLiga(ligado, aoMudar, nome));
 
 /** Linha para juntar um item novo. `aoJuntar` devolve um texto de erro, ou nada se deu certo. */
-export function juntar(dica, aoJuntar) {
+export function juntar(dica, aoJuntar, nome = 'Adicionar') {
   const entrada = h('input', { placeholder: dica, 'aria-label': dica, enterkeyhint: 'done' });
   const ir = async () => {
     const valor = entrada.value.trim();
@@ -88,7 +165,7 @@ export function juntar(dica, aoJuntar) {
     if (erro) avisar(erro);
   };
   entrada.addEventListener('keydown', (e) => { if (e.key === 'Enter') ir(); });
-  return h('div.juntar', null, entrada, botao('Adicionar', ir));
+  return h('div.juntar', null, entrada, botao(nome, ir));
 }
 
 /** Lista de textos com adicionar e tirar. */

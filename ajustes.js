@@ -1,78 +1,175 @@
 // Telas de ajuste. Cada uma muda `config` e chama `mudou()`; quem salva é app.js.
 
-import { avisar, botao, campo, chaveLiga, h, juntar, listaDeTextos, opcao, seletor } from './tela.js';
+import { BLOCOS_DE_HOJE } from './hoje.js';
+import { abrirMateria } from './ler.js';
+import { avisar, botao, campo, chaveLiga, contador, emOrdem, h, juntar, listaDeTextos, opcao, seletor, setas } from './tela.js';
 
-const OCULTAVEIS = {
-  noticias: { economia: ['Dólar', 'Euro', 'Selic', 'IPCA'] },
-  corpo: ['fases', 'semana', 'Nota do sono', 'FC em repouso', 'VFC', 'Body Battery', 'Sono ideal', 'Acordado', 'Despertares', 'Profundo', 'REM',
-    'FC dormindo', 'Respiração', 'Oxigênio', 'Estresse à noite', 'Cochilos', 'VFC semanal', 'Estresse ontem'],
-  treino: ['semana', 'zonas', 'treinos', 'Passos ontem', 'Kcal ativas', 'Andares ontem', 'Min. intensos', 'VO₂ máximo', 'Idade física', 'Peso', 'Gordura'],
-  almanaque: ['frase', 'palavra', 'album'],
-};
-const NOMES = { fases: 'Fases do sono', semana: 'Gráfico da semana', zonas: 'Zonas cardíacas', treinos: 'Treinos recentes', frase: 'Frase do dia', palavra: 'Palavra do dia', album: 'Álbum do dia' };
-const ocultaveis = (s) => (s.tipo === 'noticias' ? OCULTAVEIS.noticias[s.id] : OCULTAVEIS[s.tipo]) ?? [];
 const numerosDe = (de, ate) => Array.from({ length: ate - de + 1 }, (_, i) => de + i);
 
-let aberta; // seção aberta na lista
+/* O que cada tipo de seção tem: blocos, quantidades e números que dá para esconder. */
+const BLOCOS = {
+  capa: { foto: 'Foto', outras: 'Como os outros deram', tambem: 'Também hoje', agenda: 'O dia pela frente' },
+  comparacao: { fatos: 'A mesma notícia, em cada jornal', exclusivas: 'Só um publicou' },
+  economia: { indicadores: 'Dólar, euro, Selic e IPCA', carteira: 'Sua carteira', aula: 'Aula de hoje', noticias: 'Notícias de economia' },
+  agenda: { hoje: 'Compromissos de hoje', semana: 'Sua semana', proximos: 'Vem aí' },
+  corpo: { sono: 'Total da noite', fases: 'Fases do sono', medidas: 'Números principais', semana: 'Gráfico de 7 noites', detalhe: 'Em detalhe', tendencia: 'Gráficos de 28 dias' },
+  treino: { resumo: 'Total da semana', medidas: 'Números principais', semana: 'Passos em 7 dias', zonas: 'Zonas cardíacas', treinos: 'Treinos recentes', condicionamento: 'Condicionamento', tendencia: 'Gráficos de 28 dias' },
+  almanaque: { frase: 'Frase do dia', palavra: 'Palavra do dia', filme: 'Filme do dia', album: 'Álbum do dia' },
+};
+const QUANTIDADES = {
+  capa: [['outras', 'Outros jornais na manchete', 4, [0, 6]]],
+  mundo: [['fatos', 'Assuntos comparados', 4, [1, 10]], ['jornaisPorFato', 'Jornais em cada assunto', 4, [2, 8]], ['quantidade', 'Notícias que só um deu', 8, [0, 20]]],
+  economia: [['quantidade', 'Notícias na lista', 5, [0, 15]]],
+  agenda: [['minimo', 'Compromissos para ter página própria', 2, [1, 6]]],
+};
+const NUMEROS = {
+  economia: ['Dólar', 'Euro', 'Selic', 'IPCA'],
+  corpo: ['Nota do sono', 'FC em repouso', 'VFC', 'Body Battery', 'Sono ideal', 'Acordado', 'Despertares', 'Profundo', 'REM', 'FC dormindo', 'Respiração', 'Oxigênio', 'Estresse à noite', 'Cochilos', 'VFC semanal', 'Estresse ontem'],
+  treino: ['Passos ontem', 'Kcal ativas', 'Andares ontem', 'Min. intensos', 'VO₂ máximo', 'Idade física', 'Peso', 'Gordura'],
+};
+const GRAFICOS = {
+  sono: 'Horas de sono', nota: 'Nota do sono', profundo: 'Sono profundo', rem: 'Sono REM', leve: 'Sono leve', acordado: 'Tempo acordado', dormiu: 'Hora de dormir', acordou: 'Hora de acordar', respiracao: 'Respiração', oxigenio: 'Oxigênio',
+  vfc: 'VFC', repouso: 'FC em repouso', energia: 'Body Battery', estresse: 'Estresse', passos: 'Passos', kcal: 'Calorias ativas', andares: 'Andares', intensos: 'Minutos intensos', treino: 'Tempo de treino', peso: 'Peso',
+};
 
-function detalhes(s, mudou, redesenhar) {
-  const texto = (chave) => (valor) => { s[chave] = valor; mudou(); };
-  const numero = (chave) => (valor) => { s[chave] = Number(valor); mudou(); };
-  const lista = () => { mudou(); redesenhar(); };
-  return h('div.dentro', null,
-    campo('Título', s.titulo, texto('titulo')),
-    'linhaFina' in s && campo('Frase ao lado do título', s.linhaFina, texto('linhaFina'), { linhas: true }),
-    s.id === 'mundo' && seletor('Notícias que só um jornal deu', s.quantidade ?? 5, numerosDe(0, 8), numero('quantidade')),
-    s.id === 'economia' && seletor('Notícias na lista', s.quantidade ?? 5, numerosDe(1, 8), numero('quantidade')),
-    s.id === 'ciencia' && [
-      seletor('Estudos de psicologia', s.quantidade ?? 5, numerosDe(1, 8), numero('quantidade')),
-      seletor('Estudos de saúde geral', s.quantidadeSaude ?? 2, numerosDe(0, 6), numero('quantidadeSaude'))],
-    (s.quantidade !== undefined || ['mundo', 'economia', 'ciencia'].includes(s.id)) && h('p.nota', null, 'No Kindle entra até o que couber na página.'),
-    s.temas && listaDeTextos(s.id === 'ciencia' ? 'Temas de psicologia que sobem' : 'Temas que sobem', s.temas, 'Novo tema', lista),
-    s.temasSaude && listaDeTextos('Temas de saúde que sobem', s.temasSaude, 'Novo tema', lista),
-    ocultaveis(s).length > 0 && h('div.grupo', null, h('span.rotulo', null, 'O que aparece'),
-      ocultaveis(s).map((nome) => opcao(NOMES[nome] ?? nome, !s.ocultar?.includes(nome), (mostrar) => {
-        const fora = (s.ocultar ?? []).filter((n) => n !== nome);
-        s.ocultar = mostrar ? fora : [...fora, nome];
-        mudou();
-      }))));
+const alternar = (dono, chave, nome, mostrar) => {
+  const fora = (dono[chave] ?? []).filter((n) => n !== nome);
+  dono[chave] = mostrar ? fora : [...fora, nome];
+};
+
+/** Blocos com chave e setas. A capa tem desenho fixo, então nela só dá para tirar. */
+function editorDeBlocos(dono, nomes, mudou, comOrdem = true) {
+  const ordem = emOrdem(nomes, { ordem: dono.ordem });
+  return h('div.grupo', null, h('span.rotulo', null, 'O que aparece'), ordem.map((id, i) => h(`div.item${dono.ocultar?.includes(id) ? '.apagada' : ''}`, null,
+    h('span.nome', null, nomes[id]),
+    comOrdem && setas(ordem, i, nomes[id], () => { dono.ordem = ordem; mudou(); }),
+    chaveLiga(!dono.ocultar?.includes(id), (v) => { alternar(dono, 'ocultar', id, v); mudou(); }, nomes[id]))));
 }
 
-export function telaSecoes({ jornal }, mudar, redesenhar) {
-  const mudou = () => mudar('jornal');
-  const { secoes } = jornal;
-  const mover = (i, para) => { secoes.splice(para, 0, secoes.splice(i, 1)[0]); mudou(); redesenhar(); };
+/* Seções */
+
+function telaSecoes({ config, mudou, redesenhar, ir }) {
+  const { secoes } = config.jornal;
+  const refazer = () => { mudou(); redesenhar(); };
   return [
-    h('h1', null, 'Seções'),
-    h('p.nota', null, 'Toque no nome para editar. As setas mudam a ordem.'),
-    secoes.map((s, i) => {
-      const fixa = s.tipo === 'capa';
-      return h('div', null,
-        h(`div.cabeca.item${s.ativa ? '' : '.apagada'}`, null,
-          h('button.nome', {
-            type: 'button', 'aria-expanded': String(aberta === s.id), disabled: fixa,
-            onclick: () => { aberta = aberta === s.id ? null : s.id; redesenhar(); },
-          }, s.titulo, fixa && h('small', null, 'sempre a primeira')),
-          !fixa && [
-            botao('↑', () => mover(i, i - 1), '.miudo', { disabled: i <= 1, 'aria-label': `Subir ${s.titulo}` }),
-            botao('↓', () => mover(i, i + 1), '.miudo', { disabled: i === secoes.length - 1, 'aria-label': `Descer ${s.titulo}` }),
-            chaveLiga(s.ativa, (v) => { s.ativa = v; mudou(); redesenhar(); }, s.titulo)]),
-        aberta === s.id && detalhes(s, mudou, redesenhar));
-    }),
+    h('p.nota', null, 'Toque no nome para mudar tudo dentro dela. As setas mudam a ordem, no Kindle e aqui.'),
+    secoes.map((s, i) => h(`div.cabeca.item${s.ativa ? '' : '.apagada'}`, null,
+      h('button.nome', { type: 'button', onclick: () => ir('ajustes', `secao:${s.id}`) }, s.titulo, s.tipo === 'capa' && h('small', null, 'sempre a primeira')),
+      s.tipo !== 'capa' && [setas(secoes, i, s.titulo, refazer, 1), chaveLiga(s.ativa, (v) => { s.ativa = v; refazer(); }, s.titulo)])),
+    h('div.bloco', null, h('h3', null, 'Nova seção'),
+      h('p.nota', null, 'Escolha um assunto, os jornais e as palavras que a notícia precisa ter.'),
+      juntar('Nome da seção', (nome) => {
+        const id = `minha-${nome.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+        if (id === 'minha-') return 'Use letras no nome.';
+        if (secoes.some((s) => s.id === id)) return 'Já existe uma seção com esse nome.';
+        secoes.push({ id, tipo: 'noticias', minha: true, ativa: true, titulo: nome, linhaFina: '', chamada: 'Destaques', palavras: [], temas: [], quantidade: 6 });
+        config.fontes[id] = [];
+        mudou();
+        ir('ajustes', `secao:${id}`);
+      })),
   ];
 }
 
-let grupo = 'mundo';
-const GRUPOS = { mundo: 'Mundo', economia: 'Economia', area: 'Psicologia', saude: 'Saúde', gosto: 'Meu gosto', musica: 'Música' };
+/** Jornais já cadastrados, para usar na seção nova com um toque. */
+function jornaisDaSecao(config, id, refazer) {
+  const usados = config.fontes[id] ??= [];
+  const outros = [...config.fontes.mundo, ...config.fontes.economia].filter((f, i, l) => l.findIndex((g) => g.feed === f.feed) === i);
+  return [h('div.grupo', null, h('span.rotulo', null, 'Jornais desta seção'),
+    outros.map((f) => opcao(f.nome, usados.some((u) => u.feed === f.feed), (v) => {
+      if (v) usados.push({ nome: f.nome, idioma: f.idioma, ativa: true, feed: f.feed });
+      else usados.splice(usados.findIndex((u) => u.feed === f.feed), 1);
+      refazer();
+    }))),
+  jornais(usados.filter((u) => !outros.some((f) => f.feed === u.feed)), refazer, () => {}, usados)];
+}
+
+function telaSecao({ config, mudou, redesenhar, ir }, id) {
+  const { secoes } = config.jornal;
+  const s = secoes.find((x) => x.id === id);
+  if (!s) return h('p.nota', null, 'Essa seção não existe mais.');
+  const refazer = () => { mudou(); redesenhar(); };
+  const nomes = BLOCOS[s.id] ?? (s.minha ? null : BLOCOS[s.tipo]);
+  const quantidades = s.minha ? [['quantidade', 'Notícias', 6, [1, 20]]] : QUANTIDADES[s.id] ?? [];
+  return [
+    s.tipo !== 'capa' && [
+      campo('Título', s.titulo, (v) => { s.titulo = v; mudou(); }),
+      campo('Frase ao lado do título', s.linhaFina, (v) => { s.linhaFina = v; mudou(); }, { linhas: true })],
+    s.id === 'ciencia' && [botao('Áreas de estudo', () => ir('ajustes', 'areas'), '.largo'), botao('Revistas científicas', () => ir('ajustes', 'fontes:area'), '.largo')],
+    nomes && editorDeBlocos(s, nomes, refazer, s.tipo !== 'capa'),
+    quantidades.length > 0 && h('div.grupo', null, h('span.rotulo', null, 'Quantidades'),
+      quantidades.map(([chave, nome, padrao, faixa]) => contador(nome, s[chave] ?? padrao, faixa, (v) => { s[chave] = v; mudou(); }))),
+    s.minha && listaDeTextos('Só notícias com uma destas palavras (vazio: todas)', s.palavras ??= [], 'Palavra', refazer),
+    s.temas && listaDeTextos('Assuntos que sobem', s.temas, 'Novo assunto', refazer),
+    NUMEROS[s.id] && h('details', null, h('summary', null, 'Escolher cada número'), NUMEROS[s.id].map((nome) =>
+      opcao(nome, !s.ocultar?.includes(nome), (v) => { alternar(s, 'ocultar', nome, v); mudou(); }))),
+    s.minha && [jornaisDaSecao(config, s.id, refazer),
+      botao('Apagar esta seção', () => {
+        if (!confirm(`Apagar ${s.titulo}?`)) return;
+        secoes.splice(secoes.indexOf(s), 1);
+        delete config.fontes[s.id];
+        mudou();
+        history.back();
+      }, '.largo')],
+  ];
+}
+
+/* Áreas de estudo */
+
+function telaAreas({ config, mudou, redesenhar, ir }) {
+  const secao = config.jornal.secoes.find((s) => s.id === 'ciencia');
+  const areas = secao.areas ??= [];
+  const refazer = () => { mudou(); redesenhar(); };
+  return [
+    h('p.nota', null, 'O Laboratório procura, em cada área, os estudos mais novos e mais fortes. Um estudo já publicado não volta.'),
+    areas.map((a, i) => h(`div.cabeca.item${a.ativa === false ? '.apagada' : ''}`, null,
+      h('button.nome', { type: 'button', onclick: () => ir('ajustes', `area:${i}`) }, a.nome, h('small', null, `até ${a.quantidade ?? 3} por dia`)),
+      setas(areas, i, a.nome, refazer),
+      chaveLiga(a.ativa !== false, (v) => { if (v) delete a.ativa; else a.ativa = false; refazer(); }, a.nome))),
+    h('div.bloco', null, h('h3', null, 'Nova área'), juntar('Nome, como "Sono e insônia"', (nome) => {
+      if (areas.some((a) => a.nome === nome)) return 'Essa área já existe.';
+      areas.push({ nome, quantidade: 3, assuntos: [], temas: [] });
+      mudou();
+      ir('ajustes', `area:${areas.length - 1}`);
+    })),
+    botao('Revistas científicas', () => ir('ajustes', 'fontes:area'), '.largo'),
+  ];
+}
+
+function telaArea({ config, mudou, redesenhar }, posicao) {
+  const areas = config.jornal.secoes.find((s) => s.id === 'ciencia').areas ?? [];
+  const a = areas[Number(posicao)];
+  if (!a) return h('p.nota', null, 'Essa área não existe mais.');
+  const refazer = () => { mudou(); redesenhar(); };
+  const base = config.fontes.ciencia[a.base ?? 'area'].periodicos.filter((p) => p.ativa !== false);
+  return [
+    campo('Nome', a.nome, (v) => { a.nome = v; mudou(); }),
+    contador('Estudos por dia', a.quantidade ?? 3, [0, 10], (v) => { a.quantidade = v; mudou(); }),
+    seletor('Procurar nas revistas de', a.base ?? 'area', [['area', 'Psicologia'], ['saude', 'Saúde geral']], (v) => { if (v === 'area') delete a.base; else a.base = v; delete a.revistas; refazer(); }),
+    opcao('Aceitar textos de opinião e teoria', Boolean(a.debate), (v) => { if (v) a.debate = true; else delete a.debate; mudou(); }),
+    listaDeTextos('Palavras do estudo, em inglês', a.assuntos ??= [], 'insomnia', refazer),
+    h('p.nota', null, 'O estudo precisa ter pelo menos uma. Sem nenhuma, vale tudo o que sair nas revistas.'),
+    listaDeTextos('O que sobe primeiro, com suas palavras', a.temas ??= [], 'tratamento da insônia', refazer),
+    h('details', null, h('summary', null, a.revistas?.length ? `Só ${a.revistas.length} revistas` : 'Todas as revistas'), base.map((p) => opcao(p.nome, Boolean(a.revistas?.includes(p.nome)), (v) => {
+      a.revistas = v ? [...(a.revistas ?? []), p.nome] : a.revistas.filter((n) => n !== p.nome);
+      if (!a.revistas.length) delete a.revistas;
+      mudou();
+    })), h('p.nota', null, 'Nenhuma marcada: procura em todas.')),
+    botao('Apagar esta área', () => { if (confirm(`Apagar ${a.nome}?`)) { areas.splice(areas.indexOf(a), 1); mudou(); history.back(); } }, '.largo'),
+  ];
+}
+
+/* Fontes */
+
 const PESOS = [[2, 'Muito importante'], [1.5, 'Importante'], [1, 'Normal'], [0.5, 'Pouco']];
 
-function jornais(lista, mudou, redesenhar) {
+/** `todos` é a lista completa, quando só uma parte dela aparece. */
+function jornais(lista, mudou, redesenhar, todos = lista) {
   const novo = { nome: '', feed: '', idioma: 'pt' };
   return [
     h('p.nota', null, 'Jornal preferido tem mais peso na escolha das notícias.'),
-    lista.map((f, i) => h('div.bloco', null,
+    lista.map((f) => h('div.bloco', null,
       h(`div.cabeca${f.ativa ? '' : '.apagada'}`, null, h('span.nome', null, f.nome),
-        botao('✕', () => { if (confirm(`Tirar ${f.nome}?`)) { lista.splice(i, 1); mudou(); redesenhar(); } }, '.miudo', { 'aria-label': `Tirar ${f.nome}` }),
+        botao('✕', () => { if (confirm(`Tirar ${f.nome}?`)) { todos.splice(todos.indexOf(f), 1); mudou(); redesenhar(); } }, '.miudo', { 'aria-label': `Tirar ${f.nome}` }),
         chaveLiga(f.ativa, (v) => { f.ativa = v; mudou(); redesenhar(); }, f.nome)),
       f.ativa && opcao('Preferido', Boolean(f.base), (v) => { if (v) f.base = true; else delete f.base; mudou(); }))),
     h('div.bloco', null, h('h3', null, 'Novo jornal'),
@@ -82,8 +179,8 @@ function jornais(lista, mudou, redesenhar) {
       seletor('Idioma', 'pt', [['pt', 'Português'], ['en', 'Inglês']], (v) => { novo.idioma = v; }),
       botao('Adicionar', () => {
         if (!novo.nome || !/^https:\/\/\S+\.\S+/.test(novo.feed)) return avisar('Falta o nome ou um endereço que comece com https://');
-        if (lista.some((f) => f.feed === novo.feed || f.nome === novo.nome)) return avisar('Esse jornal já está na lista.');
-        lista.push({ nome: novo.nome, idioma: novo.idioma, ativa: true, feed: novo.feed });
+        if (todos.some((f) => f.feed === novo.feed || f.nome === novo.nome)) return avisar('Esse jornal já está na lista.');
+        todos.push({ nome: novo.nome, idioma: novo.idioma, ativa: true, feed: novo.feed });
         mudou();
         redesenhar();
       }, '.largo')),
@@ -122,29 +219,95 @@ function periodicos(parte, mudou, redesenhar) {
   ];
 }
 
-export function telaFontes({ fontes, musica, preferencias }, mudar, redesenhar) {
-  const lista = (arquivo) => () => { mudar(arquivo); redesenhar(); };
-  const mudou = () => mudar('fontes');
-  const partes = {
-    mundo: () => jornais(fontes.mundo, mudou, redesenhar),
-    economia: () => jornais(fontes.economia, mudou, redesenhar),
-    area: () => periodicos(fontes.ciencia.area, mudou, redesenhar),
-    saude: () => periodicos(fontes.ciencia.saude, mudou, redesenhar),
-    gosto: () => [
-      h('p.nota', null, 'Notícias parecidas com estes exemplos sobem ou somem. "Mais disso" e "Menos disso", nas matérias, entram aqui.'),
-      listaDeTextos('Quero mais', preferencias.mais, 'Assunto ou exemplo', lista('preferencias')),
-      listaDeTextos('Quero menos', preferencias.menos, 'Assunto ou exemplo', lista('preferencias'))],
-    musica: () => [
-      h('p.nota', null, 'O álbum do dia parte destes artistas.'),
-      listaDeTextos(null, musica.artistas, 'Nome do artista', lista('musica'))],
-  };
+const FONTES = { mundo: 'Mundo', economia: 'Economia', area: 'Psicologia', saude: 'Saúde' };
+
+function telaFontes({ config: { fontes }, mudou, redesenhar, trocar }, grupo = 'mundo') {
   return [
-    h('h1', null, 'Fontes'),
-    h('div.escolha', null, Object.entries(GRUPOS).map(([id, nome]) =>
-      botao(nome, () => { grupo = id; redesenhar(); }, '', { 'aria-pressed': String(grupo === id) }))),
-    partes[grupo](),
+    h('div.trocar', null, Object.entries(FONTES).map(([id, nome]) => botao(nome, () => trocar(`fontes:${id}`), '', { 'aria-pressed': String(grupo === id) }))),
+    ['area', 'saude'].includes(grupo) ? periodicos(fontes.ciencia[grupo], mudou, redesenhar) : jornais(fontes[grupo], mudou, redesenhar),
   ];
 }
+
+/* Seu gosto */
+
+const telaGosto = ({ config: { preferencias }, mudou, redesenhar }) => [
+  h('p.nota', null, 'Notícias parecidas com estes exemplos sobem ou somem. "Mais disso" e "Menos disso", nas matérias, entram aqui.'),
+  listaDeTextos('Quero mais', preferencias.mais, 'Assunto ou exemplo', () => { mudou(); redesenhar(); }),
+  listaDeTextos('Quero menos', preferencias.menos, 'Assunto ou exemplo', () => { mudou(); redesenhar(); })];
+
+const telaMusica = ({ config: { musica }, mudou, redesenhar }) => [
+  h('p.nota', null, 'O álbum do dia parte destes artistas.'),
+  listaDeTextos(null, musica.artistas, 'Nome do artista', () => { mudou(); redesenhar(); })];
+
+async function procurarFilmes(texto) {
+  const busca = new URLSearchParams({ action: 'wbsearchentities', search: texto, language: 'pt', uselang: 'pt', type: 'item', limit: 20, format: 'json', origin: '*' });
+  const { search } = await (await fetch(`https://www.wikidata.org/w/api.php?${busca}`)).json();
+  return search.filter((f) => /\b(filme|film|movie|longa)/i.test(f.description ?? '')).slice(0, 8);
+}
+
+function telaFilmes({ config: { filmes }, mudou, redesenhar }) {
+  const refazer = () => { mudou(); redesenhar(); };
+  const achados = h('div', { 'aria-live': 'polite' });
+  const lista = (nome, itens) => h('div.grupo', null, h('span.rotulo', null, nome), itens.map((f, i) => h('div.item', null, h('span', null, f.titulo, f.ano && h('small', null, f.ano)),
+    botao('✕', () => { itens.splice(i, 1); refazer(); }, '.miudo', { 'aria-label': `Tirar ${f.titulo}` }))));
+  const juntarEm = (itens, f) => {
+    if ([...filmes.favoritos, ...filmes.vistos].some((x) => x.id === f.id)) return avisar('Esse filme já está na lista.');
+    itens.push({ id: f.id, titulo: f.label, ...(f.description?.match(/\b(19|20)\d\d\b/) && { ano: f.description.match(/\b(19|20)\d\d\b/)[0] }) });
+    refazer();
+  };
+  return [
+    h('p.nota', null, 'Coloque os seus 5 preferidos. A cada dia o jornal parte de um deles e indica outro, do mesmo diretor, roteirista ou estilo.'),
+    juntar('Nome do filme', async (texto) => {
+      achados.replaceChildren(h('p.nota', null, 'Procurando…'));
+      try {
+        const encontrados = await procurarFilmes(texto);
+        achados.replaceChildren(...(encontrados.length ? encontrados.map((f) => h('div.achado', null,
+          h('div', null, h('b', null, f.label), h('small', null, f.description)),
+          filmes.favoritos.length < 5 && botao('Preferido', () => juntarEm(filmes.favoritos, f), '.cheio'),
+          botao('Já vi', () => juntarEm(filmes.vistos, f)))) : [h('p.nota', null, 'Não achei. Tente o título original.')]));
+      } catch {
+        achados.replaceChildren();
+        return 'Não consegui procurar agora.';
+      }
+    }, 'Procurar'),
+    achados,
+    lista(`Seus preferidos, ${filmes.favoritos.length} de 5`, filmes.favoritos),
+    filmes.vistos.length > 0 && lista('Já vistos, não aparecem', filmes.vistos)];
+}
+
+const telaAulas = ({ config: { aulas }, mudou, redesenhar }) => [
+  h('p.nota', null, 'Uma aula por dia em O Mercado, nesta ordem, de fontes oficiais: CVM e SEC. Desligue as que não quiser.'),
+  aulas.aulas.map((a, i) => h(`div.item${a.ativa === false ? '.apagada' : ''}`, null, h('span.nome', null, a.titulo),
+    setas(aulas.aulas, i, a.titulo, () => { mudou(); redesenhar(); }),
+    chaveLiga(a.ativa !== false, (v) => { if (v) delete a.ativa; else a.ativa = false; mudou(); redesenhar(); }, a.titulo)))];
+
+function telaGuardados({ config: { guardados }, acoes }) {
+  if (!guardados.itens.length) return h('p.nota', null, 'Nada guardado ainda. Ao ler uma matéria, toque em Guardar.');
+  return guardados.itens.map((n) => h('button.noticia', { type: 'button', onclick: () => abrirMateria(n, n.paragrafos, acoes) }, h('small', null, n.fonte), h('h3', null, n.titulo)));
+}
+
+/* Aparência */
+
+function telaKindle({ config: { jornal }, mudou }) {
+  jornal.leitura ??= { ativa: true };
+  return [
+    seletor('Tamanho da letra', jornal.letra ?? 1, [[1, 'Normal'], [1.1, 'Grande'], [1.2, 'Muito grande']], (v) => { jornal.letra = Number(v); mudou(); }),
+    opcao('Abrir a matéria com um toque', jornal.leitura.ativa, (v) => { jornal.leitura.ativa = v; mudou(); }),
+    contador('Páginas por matéria, no máximo', jornal.leitura.paginas ?? 1, [1, 8], (v) => { jornal.leitura.paginas = v; mudou(); }),
+    h('p.nota', null, 'O jornal tem quantas páginas precisar. Para encurtar, tire blocos ou diminua as quantidades em Seções.')];
+}
+
+function telaDoApp({ config: { jornal }, mudou, redesenhar }) {
+  const app = jornal.app ??= {};
+  const hoje = app.hoje ??= {};
+  return [
+    campo('Como o app chama você', app.nome, (v) => { app.nome = v.trim(); mudou(); }, { placeholder: 'Seu nome', autocomplete: 'off' }),
+    h('h3.espaco', null, 'Tela Hoje'), editorDeBlocos(hoje, BLOCOS_DE_HOJE, () => { mudou(); redesenhar(); }),
+    h('h3.espaco', null, 'Gráficos de O Corpo'),
+    Object.entries(GRAFICOS).map(([id, nome]) => opcao(nome, !app.semGraficos?.includes(id), (v) => { alternar(app, 'semGraficos', id, v); mudou(); }))];
+}
+
+/* Carteira */
 
 /** "1.234,56" ou "1234.56" vira número; vazio ou inválido, nada. */
 const precoDe = (texto) => {
@@ -184,7 +347,7 @@ const campoDeRegra = (nome, detalhe, regras, chave, mudar) => h('label.opcao.reg
       mudar();
     } }), '%');
 
-/** Regras dos "Pontos de atenção". Começam vazias: quem escolhe é você. */
+/** Regras da revisão da carteira. Começam vazias: quem escolhe é você. */
 function regrasDaCarteira(carteira, mudar) {
   const metas = { ...carteira.metas };
   const limites = { ...carteira.limites };
@@ -204,7 +367,7 @@ function regrasDaCarteira(carteira, mudar) {
   somar();
   return [
     h('div.bloco', null, h('h3', null, 'Suas metas'),
-      h('p.nota', null, 'Quanto você quer ter em cada tipo. O jornal mostra a distância em Pontos de atenção. Deixe vazio o que não quiser acompanhar.'),
+      h('p.nota', null, 'Quanto você quer ter em cada tipo. O jornal mostra a distância na Revisão da carteira. Deixe vazio o que não quiser acompanhar.'),
       tipos.map((nome) => campoDeRegra(nome, pesos.get(nome) > 0 && `anotado: ${emTexto(Math.round(pesos.get(nome) * 10) / 10)}%`, metas, nome, guardar)), soma),
     h('div.bloco', null, h('h3', null, 'Seus limites'),
       h('p.nota', null, 'O jornal avisa quando um ativo passar deles.'),
@@ -214,7 +377,7 @@ function regrasDaCarteira(carteira, mudar) {
   ];
 }
 
-export function telaCarteira({ carteira }, mudar, redesenhar) {
+function telaCarteira({ config: { carteira }, mudou: mudar, redesenhar }) {
   const { ativos } = carteira;
   const novo = { codigo: '', nome: '', medio: '' };
   const mudou = () => { mudar('carteira'); redesenhar(); };
@@ -223,7 +386,6 @@ export function telaCarteira({ carteira }, mudar, redesenhar) {
     mudar('carteira');
   };
   return [
-    h('h1', null, 'Carteira'),
     h('p.nota', null, 'Toque em um ativo para mudar o nome ou o preço médio. Com o preço médio, O Mercado mostra o seu ganho. Notícias que citam um ativo vêm primeiro.'),
     ativos.map((a, i) => h('div', null,
       h('div.cabeca.item', null,
@@ -245,7 +407,7 @@ export function telaCarteira({ carteira }, mudar, redesenhar) {
         }, { placeholder: '0,50', inputmode: 'decimal', autocomplete: 'off' })))),
     regrasDaCarteira(carteira, mudar),
     h('div.bloco', null, h('h3', null, 'Nova ação ou ETF'),
-      campo('Código', '', (v) => { novo.codigo = v.trim().toUpperCase(); }, { placeholder: 'PETR4, IVVB11, VOO', autocapitalize: 'characters', autocorrect: 'off' }),
+      campo('Código', '', (v) => { novo.codigo = v.trim().toUpperCase(); }, { placeholder: 'PETR4, BOVA11, AAPL', autocapitalize: 'characters', autocorrect: 'off' }),
       campo('Nome, como sai nas notícias', '', (v) => { novo.nome = v.trim(); }, { placeholder: 'Petrobras' }),
       campoMedio('', (v) => { novo.medio = v; }),
       botao('Adicionar', () => {
@@ -259,19 +421,19 @@ export function telaCarteira({ carteira }, mudar, redesenhar) {
   ];
 }
 
+/* Envio */
+
 const DIAS = [[1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [0, 'Dom']];
 const HORAS = numerosDe(0, 20).map((i) => {
   const minutos = 6 * 60 + 20 + i * 10;
   return `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
 });
 
-export function telaEnvio({ jornal }, mudar, redesenhar, { pedidos, desconectar }) {
-  const mudou = () => { mudar('jornal'); redesenhar(); };
+function telaEnvio({ config: { jornal }, mudou: mudar, redesenhar, pedidos }) {
+  const mudou = () => { mudar(); redesenhar(); };
   jornal.entrega ??= { ativa: true, hora: '07:20', dias: [0, 1, 2, 3, 4, 5, 6] };
-  jornal.leitura ??= { ativa: true };
   const { entrega } = jornal;
   return [
-    h('h1', null, 'Envio'),
     pedidos,
     h('div.bloco', null, h('h3', null, 'Todo dia'),
       opcao('Enviar sozinho', entrega.ativa, (v) => { entrega.ativa = v; mudou(); }),
@@ -281,10 +443,41 @@ export function telaEnvio({ jornal }, mudar, redesenhar, { pedidos, desconectar 
           entrega.dias = entrega.dias.includes(dia) ? entrega.dias.filter((d) => d !== dia) : [...entrega.dias, dia].sort();
           mudou();
         }, '', { 'aria-pressed': String(entrega.dias.includes(dia)) })))]),
-    h('div.bloco', null, h('h3', null, 'No Kindle'),
-      opcao('Abrir a matéria com um toque', jornal.leitura.ativa, (v) => { jornal.leitura.ativa = v; mudou(); })),
-    h('div.bloco', null, h('h3', null, 'Este iPhone'),
-      h('p.nota', null, 'A chave fica guardada só aqui. Desconectar apaga a chave deste aparelho; o jornal continua saindo.'),
-      botao('Desconectar', () => { if (confirm('Apagar a chave deste aparelho?')) desconectar(); }, '.largo')),
   ];
+}
+
+const telaAparelho = ({ desconectar }) => [
+  h('p', null, 'A chave fica guardada só neste iPhone. Desconectar apaga a chave e tudo o que o app guardou aqui; o jornal continua saindo.'),
+  botao('Desconectar', () => { if (confirm('Apagar a chave deste aparelho?')) desconectar(); }, '.largo')];
+
+/* Menu */
+
+const TELAS = {
+  secoes: ['Seções', 'ordem, blocos e quantidades', telaSecoes],
+  areas: ['Áreas de estudo', 'o que entra em O Laboratório', telaAreas],
+  fontes: ['Jornais e revistas', 'de onde vêm as notícias', telaFontes],
+  gosto: ['Mais e menos', 'assuntos que sobem ou somem', telaGosto],
+  filmes: ['Filmes', 'seus preferidos e os já vistos', telaFilmes],
+  musica: ['Música', 'artistas do álbum do dia', telaMusica],
+  carteira: ['Carteira', 'ativos, metas e limites', telaCarteira],
+  aulas: ['Aulas de investimento', 'ordem e quais entram', telaAulas],
+  guardados: ['Matérias guardadas', 'para ler quando quiser', telaGuardados],
+  kindle: ['Kindle', 'letra e páginas por matéria', telaKindle],
+  app: ['Este app', 'seu nome, tela Hoje e gráficos', telaDoApp],
+  envio: ['Envio', 'horário e últimos pedidos', telaEnvio],
+  aparelho: ['Este iPhone', 'desconectar', telaAparelho],
+};
+const DENTRO = {
+  secao: [(c, id) => c.jornal.secoes.find((s) => s.id === id)?.titulo ?? 'Seção', telaSecao],
+  area: [(c, i) => c.jornal.secoes.find((s) => s.id === 'ciencia')?.areas?.[i]?.nome ?? 'Área', telaArea],
+};
+
+/** `sub` é o nome da tela, com o item depois de dois-pontos: "secao:mundo". */
+export function telaAjustes(sub, contexto) {
+  if (!sub) return [h('h1', null, 'Ajustes'), h('nav.menu', null, Object.entries(TELAS).map(([id, [nome, detalhe]]) =>
+    h('button.linha-menu', { type: 'button', onclick: () => contexto.ir('ajustes', id) }, h('span', null, h('b', null, nome), h('i', null, detalhe)), '›')))];
+  const [nome, ...resto] = sub.split(':');
+  const item = resto.join(':') || undefined;
+  const [titulo, tela] = DENTRO[nome] ? [DENTRO[nome][0](contexto.config, item), DENTRO[nome][1]] : [TELAS[nome][0], TELAS[nome][2]];
+  return [h('div.volta', null, botao('‹ Voltar', () => history.back())), h('h1', null, titulo), tela(contexto, item)];
 }

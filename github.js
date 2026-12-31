@@ -4,11 +4,12 @@ const DONO = location.hostname.endsWith('.github.io') ? location.hostname.split(
 const PROJETO = `https://api.github.com/repos/${DONO}/time-has-told-me`;
 const CHAVE = 'chave';
 const EDICAO = 'ultima-edicao';
+const AJUSTES = 'ajustes';
 
 export const chave = {
   ler: () => localStorage.getItem(CHAVE),
   guardar: (valor) => localStorage.setItem(CHAVE, valor),
-  apagar: () => [CHAVE, EDICAO, 'pedido', 'novo'].forEach((nome) => localStorage.removeItem(nome)),
+  apagar: () => [CHAVE, EDICAO, AJUSTES, 'pedido', 'novo'].forEach((nome) => localStorage.removeItem(nome)),
 };
 
 export class ErroDeAcesso extends Error {}
@@ -71,6 +72,12 @@ export async function lerEdicao(nome, guardar) {
   return edicao;
 }
 export const edicaoGuardada = () => JSON.parse(localStorage.getItem(EDICAO) ?? 'null');
+
+/** Datas e ajustes da última vez, para o app abrir na hora: { datas, salvos }. */
+export const ajustesGuardados = {
+  ler: () => JSON.parse(localStorage.getItem(AJUSTES) ?? 'null'),
+  guardar: (valor) => { try { localStorage.setItem(AJUSTES, JSON.stringify(valor)); } catch { /* sem espaço */ } },
+};
 
 /** O que foi pedido e ainda não ficou pronto: { enviar, inicio }. */
 export const pedido = {

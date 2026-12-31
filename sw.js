@@ -1,6 +1,6 @@
 // Guarda só as telas do app, para abrir sem internet. Nada do GitHub passa por aqui.
-const NOME = 'telas-1';
-const TELAS = ['./', 'app.css', 'app.js', 'ajustes.js', 'github.js', 'ler.js', 'tela.js', 'icone.png', 'manifest.webmanifest'];
+const NOME = 'telas-2';
+const TELAS = ['./', 'app.css', 'app.js', 'ajustes.js', 'carteira.js', 'corpo.js', 'github.js', 'hoje.js', 'ler.js', 'tela.js', 'icone.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(NOME).then((c) => c.addAll(TELAS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
