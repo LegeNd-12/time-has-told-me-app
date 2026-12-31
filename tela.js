@@ -139,6 +139,17 @@ export const barrasDe = (lista) => {
   }));
 };
 
+/** Um assunto por vez: nomes lado a lado, presos no alto enquanto você lê. */
+export function guias(lista, atual, aoTocar) {
+  const barra = h('nav.guias', { 'aria-label': 'Assuntos' }, lista.map(([id, nome]) =>
+    h('button', { type: 'button', 'aria-current': id === atual ? 'true' : null, onclick: () => { aoTocar(id); scrollTo(0, 0); } }, nome)));
+  requestAnimationFrame(() => {
+    const aqui = barra.querySelector('[aria-current]');
+    if (aqui) barra.scrollLeft = aqui.offsetLeft - (barra.clientWidth - aqui.offsetWidth) / 2;
+  });
+  return barra;
+}
+
 export const linkSeguro = (link) => (/^https?:\/\//.test(link ?? '') ? link : undefined);
 
 export const foto = (src) => (/^https:\/\//.test(src ?? '')

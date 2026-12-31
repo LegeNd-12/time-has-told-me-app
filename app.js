@@ -131,7 +131,7 @@ const esqueleto = () => h('div.esqueleto', { 'aria-label': 'Abrindo' }, [1, 2, 3
 const telaJornal = () => [
   h('div.edicoes', null, [...(novo.ler() ? ['previa'] : []), ...datas].map((d) =>
     botao(d === 'previa' ? `Novo, ${novo.ler()}` : diaCurto(d), () => escolherEdicao(d), '', { 'aria-pressed': String(d === lendo) }))),
-  lida ? telaDaEdicao(lida, config.jornal, acoes) : datas.length ? esqueleto() : h('p.nota', null, 'O próximo jornal aparece aqui.'),
+  lida ? telaDaEdicao(lida, config.jornal, acoes, desenhar) : datas.length ? esqueleto() : h('p.nota', null, 'O próximo jornal aparece aqui.'),
 ];
 
 /* Jornal novo: pedidos ao GitHub e acompanhamento */

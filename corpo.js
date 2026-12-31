@@ -1,14 +1,14 @@
 // O Corpo: gráficos dos últimos 90 dias, para arrastar o dedo e ler cada dia.
 
-import { abrirFolha, botao, desenho, fileira, h, seletor } from './tela.js';
+import { abrirFolha, botao, desenho, fileira, guias, h, seletor } from './tela.js';
 import { leitor, linha, numeros, titulo } from './ler.js';
 
-const GRUPOS = { sono: 'Sono', recuperacao: 'Recuperação', movimento: 'Movimento', treinos: 'Treinos' };
+const GRUPOS = { resumo: 'Resumo', sono: 'Sono', recuperacao: 'Recuperação', movimento: 'Movimento', treinos: 'Treinos' };
 const PERIODOS = [7, 28, 90];
 const SOMADOS = ['passos', 'kcal', 'andares', 'intensos', 'treino']; // contam do zero, então viram barras
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-let grupo = 'sono';
+let grupo = 'resumo';
 let dias = Number(localStorage.getItem('periodo')) || 28;
 
 const bons = (valores) => valores.filter((v) => v !== null);
@@ -164,8 +164,14 @@ function cartao(s, series) {
 
 /** Nome, valor, onde ele cai no seu habitual e a diferença em palavras. Tocar abre o gráfico. */
 const emLinha = ({ s, c }, series) => h('button.comparado', { type: 'button', onclick: () => abrirMedida(s, series) },
-  h('span', null, h('b', null, s.nome), h('b', null, c?.texto ?? escrever(s, bons(s.valores).at(-1)))),
+  h('span', null, h('b', null, s.nome), h('b', null, valorDe({ s, c }))),
   c?.regua(), h('i', null, c ? quando(c, series) + c.frase : 'Ainda faltam dias para saber o seu habitual.'));
+
+const valorDe = ({ s, c }) => (c?.texto ?? escrever(s, bons(s.valores).at(-1))) + (s.unidade === 'de 100' ? '' : unidade(s));
+
+/** Uma linha de tabela para o que está como de costume. */
+const comoSempre = ({ s, c }, series) => h('button.simples', { type: 'button', onclick: () => abrirMedida(s, series) },
+  h('span', null, s.nome), h('b', null, valorDe({ s, c })), h('small', null, c ? `habitual ${c.habitual}` : 'sem habitual ainda'));
 
 const legendaDaRegua = () => h('p.nota.legenda-regua', null, h('i.amostra-faixa'), 'o seu habitual ', h('i.amostra-ponto'), 'agora');
 
@@ -216,26 +222,41 @@ export function telaCorpo(edicao, config, acoes, redesenhar) {
   const { TIPOS } = leitor(edicao, acoes);
   const series = corpo?.series;
   const fora = config.jornal.app?.semGraficos ?? [];
-  const doGrupo = series?.itens.filter((s) => s.grupo === grupo && !fora.includes(s.id) && temDados(s)) ?? [];
+  const medidasDe = (id) => series?.itens.filter((s) => s.grupo === id && !fora.includes(s.id) && temDados(s)).map((s) => ({ s, c: comparar(s) })) ?? [];
   const blocos = corpo && TIPOS.corpo(corpo);
   const doTreino = treino && TIPOS.treino(treino);
-  const [principal, ...outras] = doGrupo.map((s) => ({ s, c: comparar(s) }));
-  const lista = (nome, medidas) => medidas.length > 0 && [titulo(nome), medidas.map((m) => emLinha(m, series))];
-  return [
-    h('h1', null, 'O Corpo'),
-    h('div.trocar', { role: 'group', 'aria-label': 'Assunto' }, Object.entries(GRUPOS).map(([id, nome]) => botao(nome, () => { grupo = id; redesenhar(); }, '', { 'aria-pressed': String(grupo === id) }))),
-    grupo === 'treinos' && (doTreino ? [doTreino.resumo, doTreino.treinos,
-      fileira('Mais sobre a semana', 'zonas, passos e condicionamento', () => abrirFolha(h('h1', null, 'Sua semana'), doTreino.medidas, doTreino.zonas, doTreino.condicionamento))]
-      : h('p.nota', null, 'Sem treinos nesta edição.')),
-    grupo !== 'treinos' && (principal ? [
-      h('p.frase', null, emUmaFrase([principal, ...outras])),
-      cartao(principal.s, series), periodos(redesenhar),
-      grupo === 'sono' && blocos && fileira('Como foi a noite', corpo.sono?.detalhe, () => abrirFolha(h('h1', null, 'Como foi a noite'), Object.values(blocos))),
-      outras.some((m) => m.c) && legendaDaRegua(),
-      lista('Fora do habitual', outras.filter((m) => m.c?.fora)),
-      lista('Dentro do habitual', outras.filter((m) => m.c && !m.c.fora)),
-      lista('Sem comparação ainda', outras.filter((m) => !m.c))]
-      : blocos ? [grupo === 'sono' && [blocos.sono, blocos.fases], grupo === 'recuperacao' && blocos.medidas, h('p.nota', null, series ? 'Sem medidas neste período.' : 'Os gráficos chegam com o próximo jornal.')]
-        : h('p.nota', null, 'Sem medidas nesta edição.')),
+  const abrir = (id) => { grupo = id; redesenhar(); };
+
+  const noAlto = [h('h1', null, 'O Corpo'), guias(Object.entries(GRUPOS), grupo, abrir)];
+  if (grupo === 'resumo') {
+    const bloco = (id, frase, detalhe) => frase && h('button.resumido', { type: 'button', onclick: () => { abrir(id); scrollTo(0, 0); } },
+      h('h4', null, GRUPOS[id]), h('p.frase', null, frase), detalhe && h('p', null, detalhe), h('small', null, 'Ver mais ›'));
+    const daSerie = (id) => {
+      const medidas = medidasDe(id);
+      return medidas.length > 0 && bloco(id, emUmaFrase(medidas) ?? 'Ainda faltam dias para comparar.',
+        (medidas[0].c?.atraso === 1 ? 'Ontem. ' : '') + medidas.filter(({ s }) => s.id !== 'sono').slice(0, 3).map(({ s, c }) => `${s.nome}: ${valorDe({ s, c })}`).join(' · '));
+    };
+    const semSerie = !medidasDe('sono').length && corpo?.sono;
+    return [noAlto,
+      semSerie ? bloco('sono', `${corpo.sono.total} de sono.`, corpo.sono.detalhe) : daSerie('sono'),
+      daSerie('recuperacao'), daSerie('movimento'),
+      treino && bloco('treinos', `${treino.resumo.total} de treino em 7 dias.`, [treino.resumo.detalhe, treino.resumo.habitual].filter(Boolean).join(' · '))];
+  }
+  if (grupo === 'treinos') return [noAlto, doTreino ? [doTreino.resumo, doTreino.treinos,
+    fileira('Mais sobre a semana', 'zonas, passos e condicionamento', () => abrirFolha(h('h1', null, 'Sua semana'), doTreino.medidas, doTreino.zonas, doTreino.condicionamento))]
+    : h('p.nota', null, 'Sem treinos nesta edição.')];
+
+  const medidas = medidasDe(grupo);
+  if (!medidas.length) return [noAlto, blocos ? [grupo === 'sono' && [blocos.sono, blocos.fases], grupo === 'recuperacao' && blocos.medidas,
+    h('p.nota', null, series ? 'Sem medidas neste período.' : 'Os gráficos chegam com o próximo jornal.')] : h('p.nota', null, 'Sem medidas nesta edição.')];
+  const [principal, ...outras] = medidas;
+  const mudaram = outras.filter((m) => m.c?.fora);
+  const iguais = outras.filter((m) => !m.c?.fora);
+  return [noAlto,
+    h('p.frase', null, emUmaFrase(medidas)),
+    mudaram.length > 0 && h('section', null, h('h4', null, 'O que mudou'), legendaDaRegua(), mudaram.map((m) => emLinha(m, series))),
+    h('section', null, h('h4', null, 'Dia a dia'), cartao(principal.s, series), periodos(redesenhar)),
+    grupo === 'sono' && blocos && fileira('Como foi a noite', corpo.sono?.detalhe, () => abrirFolha(h('h1', null, 'Como foi a noite'), Object.values(blocos))),
+    iguais.length > 0 && h('section', null, h('h4', null, 'Como de costume'), iguais.map((m) => comoSempre(m, series))),
   ];
 }
