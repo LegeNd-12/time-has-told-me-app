@@ -2,7 +2,7 @@
 
 import { BLOCOS_DE_HOJE } from './hoje.js';
 import { abrirMateria } from './ler.js';
-import { avisar, botao, campo, chaveLiga, contador, emOrdem, h, juntar, listaDeTextos, opcao, seletor, setas } from './tela.js';
+import { avisar, botao, campo, chaveLiga, contador, emOrdem, fileira, h, juntar, listaDeTextos, opcao, seletor, setas } from './tela.js';
 
 const numerosDe = (de, ate) => Array.from({ length: ate - de + 1 }, (_, i) => de + i);
 
@@ -467,6 +467,12 @@ const TELAS = {
   envio: ['Envio', 'horário e últimos pedidos', telaEnvio],
   aparelho: ['Este iPhone', 'desconectar', telaAparelho],
 };
+const MENU = {
+  'O jornal': ['secoes', 'areas', 'fontes', 'gosto'],
+  'Seu gosto': ['filmes', 'musica', 'guardados'],
+  Investimentos: ['carteira', 'aulas'],
+  Aparelhos: ['kindle', 'envio', 'app', 'aparelho'],
+};
 const DENTRO = {
   secao: [(c, id) => c.jornal.secoes.find((s) => s.id === id)?.titulo ?? 'Seção', telaSecao],
   area: [(c, i) => c.jornal.secoes.find((s) => s.id === 'ciencia')?.areas?.[i]?.nome ?? 'Área', telaArea],
@@ -474,8 +480,8 @@ const DENTRO = {
 
 /** `sub` é o nome da tela, com o item depois de dois-pontos: "secao:mundo". */
 export function telaAjustes(sub, contexto) {
-  if (!sub) return [h('h1', null, 'Ajustes'), h('nav.menu', null, Object.entries(TELAS).map(([id, [nome, detalhe]]) =>
-    h('button.linha-menu', { type: 'button', onclick: () => contexto.ir('ajustes', id) }, h('span', null, h('b', null, nome), h('i', null, detalhe)), '›')))];
+  if (!sub) return [h('h1', null, 'Ajustes'), h('nav.menu', null, Object.entries(MENU).map(([grupo, ids]) => [h('h4', null, grupo),
+    ids.map((id) => fileira(TELAS[id][0], TELAS[id][1], () => contexto.ir('ajustes', id)))]))];
   const [nome, ...resto] = sub.split(':');
   const item = resto.join(':') || undefined;
   const [titulo, tela] = DENTRO[nome] ? [DENTRO[nome][0](contexto.config, item), DENTRO[nome][1]] : [TELAS[nome][0], TELAS[nome][2]];

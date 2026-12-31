@@ -1,12 +1,10 @@
 // Hoje: o seu dia em uma tela. Cada parte abre a tela completa.
 
-import { emUmaFrase } from './carteira.js';
-import { miniatura } from './corpo.js';
-import { diaLongo, leitor, linha } from './ler.js';
-import { emOrdem, h } from './tela.js';
+import { diaLongo, leitor, mancheteDe } from './ler.js';
+import { abrirFolha, cemViraram, emOrdem, fileira, h } from './tela.js';
 
 export const BLOCOS_DE_HOJE = {
-  sono: 'Sua noite', agenda: 'Compromissos', carteira: 'Sua carteira', manchete: 'Manchete', estudo: 'Estudos da sua área', aula: 'Aula de investimento', filme: 'Filme do dia', frase: 'Frase do dia', album: 'Álbum do dia',
+  sono: 'Sua noite', carteira: 'Sua carteira', agenda: 'Compromissos', manchete: 'Manchete', estudo: 'Estudo da sua área', aula: 'Aula de investimento', filme: 'Filme do dia', album: 'Álbum do dia', frase: 'Frase do dia',
 };
 
 function saudacao(nome) {
@@ -16,38 +14,44 @@ function saudacao(nome) {
 
 export function telaHoje(edicao, config, acoes) {
   const { jornal } = config;
-  const cartao = (nome, destino, ...conteudo) => h('section.cartao', null,
-    h('button.titulo', { type: 'button', onclick: () => acoes.ir(...destino) }, h('h4', null, nome), h('span', { 'aria-hidden': 'true' }, '›')), conteudo);
-  const alto = [h('h1', null, saudacao(jornal.app?.nome)), h('p.nota', null, diaLongo(new Date().toLocaleDateString('sv-SE')))];
-  if (!edicao) return [alto, acoes.criar, h('p.nota', null, 'O próximo jornal aparece aqui.')];
+  const hoje = new Date().toLocaleDateString('sv-SE');
+  const alto = [h('h1', null, saudacao(jornal.app?.nome)), h('p.nota', null, diaLongo(hoje),
+    edicao && edicao.data !== hoje && `. Jornal de ${diaLongo(edicao.data)}.`)];
+  if (!edicao) return [alto, h('p.nota', null, 'O próximo jornal aparece aqui.'), acoes.criar];
 
   const { corpo, agenda, economia, capa, ciencia, almanaque } = edicao.conteudo;
   const ler = leitor(edicao, acoes);
-  const velha = edicao.data !== new Date().toLocaleDateString('sv-SE');
-  const sono = corpo?.series?.itens.find((s) => s.id === 'sono');
-  const estudos = ciencia?.grupos?.map((g) => g.itens[0]).slice(0, 3) ?? [];
+  const quadro = (nome, valor, detalhe, aoTocar) => ({ grupo: 'quadros', no: h('button.quadro', { type: 'button', onclick: aoTocar }, h('small', null, nome), h('strong', null, valor), h('i', null, detalhe)) });
+  const linha = (nome, titulo, aoTocar) => ({ grupo: 'lista', no: h('button.fileira.com-rotulo', { type: 'button', onclick: aoTocar }, h('span', null, h('small', null, nome), h('b', null, titulo)), h('span.seta-abrir', { 'aria-hidden': 'true' }, '›')) });
+  const proximo = agenda?.hoje[0];
+  const estudo = ciencia?.grupos?.[0]?.itens[0];
+  const nota = corpo?.medidas?.find((m) => m.nome === 'Nota do sono');
+  const semana = economia?.analise?.semana;
   const doAlmanaque = almanaque ? ler.TIPOS.almanaque(almanaque) : {};
   const blocos = {
-    sono: corpo?.sono && cartao('Sua noite', ['corpo'],
-      h('div.noite', null, h('div', null, h('p.grande', null, corpo.sono.total), h('p.nota', null, corpo.sono.detalhe)), sono && miniatura(sono)),
-      corpo.medidas?.length > 0 && h('p.miudos', null, corpo.medidas.slice(0, 4).map((m) => h('span', null, h('b', null, m.valor), ` ${m.nome}`)))),
-    agenda: agenda && cartao('Compromissos', ['jornal'],
-      agenda.hoje.length ? agenda.hoje.map((e) => linha(e.titulo, e.local, e.inicio || 'Dia todo')) : h('p', null, 'Nada marcado para hoje.'),
-      agenda.proximos[0] && h('p.nota', null, `Depois: ${agenda.proximos[0].titulo}, ${[agenda.proximos[0].dia, agenda.proximos[0].hora].filter(Boolean).join(' ')}`)),
-    carteira: economia?.analise && cartao('Sua carteira', ['carteira'], h('p.frase', null, emUmaFrase(economia.analise))),
-    manchete: capa && cartao('No jornal', ['jornal'], ler.noticia({ ...capa.principal, titulo: capa.manchete, resumo: capa.principal.texto?.[0] }, { imagem: true })),
-    estudo: estudos.length > 0 && cartao('Novo na sua área', ['jornal'], estudos.map((n) => ler.noticia(n, { resumo: false }))),
-    aula: economia?.aula && h('section.cartao', null, ler.aula(economia.aula)),
-    filme: doAlmanaque.filme && h('section.cartao', null, doAlmanaque.filme),
-    frase: doAlmanaque.frase && h('section.cartao', null, doAlmanaque.frase),
-    album: doAlmanaque.album && h('section.cartao', null, doAlmanaque.album),
+    sono: corpo?.sono && quadro('Sua noite', corpo.sono.total, nota ? `nota ${nota.valor}` : corpo.sono.detalhe, () => acoes.ir('corpo')),
+    carteira: semana && quadro('Sua carteira', `US$ ${cemViraram(semana)}`, 'eram US$ 100 há 7 dias', () => acoes.ir('carteira')),
+    agenda: agenda && quadro('Compromissos', proximo ? proximo.titulo : 'Dia livre',
+      proximo ? [proximo.inicio || 'dia todo', agenda.hoje.length > 1 && `mais ${agenda.hoje.length - 1} hoje`].filter(Boolean).join(' · ') : 'nada marcado',
+      () => abrirFolha(h('h1', null, 'Compromissos'), Object.values(ler.TIPOS.agenda(agenda)))),
+    manchete: capa && { grupo: 'manchete', no: ler.noticia(mancheteDe(capa), { imagem: true }) },
+    estudo: estudo && linha('Novo na sua área', estudo.titulo, () => ler.abrir(estudo)),
+    aula: economia?.aula && linha('Aula de hoje', economia.aula.titulo, () => ler.abrir(economia.aula)),
+    filme: almanaque?.filme && linha('Filme do dia', almanaque.filme.titulo, () => ler.abrirFilme(almanaque.filme)),
+    album: almanaque?.album && linha('Álbum do dia', `${almanaque.album.titulo}, ${almanaque.album.artista}`, () => abrirFolha(doAlmanaque.album)),
+    frase: almanaque?.frase && { grupo: 'frase-do-dia', no: h('button', { type: 'button', onclick: () => abrirFolha(doAlmanaque.frase) }, h('blockquote', null, almanaque.frase.texto), h('small', null, almanaque.frase.autor)) },
   };
+  // Vizinhos do mesmo tipo ficam juntos, na ordem que você escolheu.
+  const grupos = [];
+  for (const { grupo, no } of emOrdem(blocos, jornal.app?.hoje).map((nome) => blocos[nome]).filter(Boolean)) {
+    if (grupos.at(-1)?.grupo !== grupo) grupos.push({ grupo, nos: [] });
+    grupos.at(-1).nos.push(no);
+  }
+  const guardadas = config.guardados?.itens.length;
   return [
     alto,
-    velha && h('p.recado', null, `Este é o jornal de ${diaLongo(edicao.data)}.`),
+    grupos.map(({ grupo, nos }) => h(`div.${grupo}`, null, nos)),
+    guardadas > 0 && fileira('Matérias guardadas', null, () => acoes.ir('ajustes', 'guardados'), guardadas),
     acoes.criar,
-    emOrdem(blocos, jornal.app?.hoje).map((nome) => blocos[nome]),
-    config.guardados?.itens.length > 0 && h('button.linha-menu', { type: 'button', onclick: () => acoes.ir('ajustes', 'guardados') },
-      h('span', null, h('b', null, 'Matérias guardadas')), h('i', null, config.guardados.itens.length), '›'),
   ];
 }

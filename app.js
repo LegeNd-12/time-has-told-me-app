@@ -4,7 +4,7 @@ import { telaCorpo } from './corpo.js';
 import { ajustesGuardados, chave, edicaoGuardada, ErroDeAcesso, execucoes, gerar, lerConfig, lerEdicao, listarEdicoes, novo, pedido, salvarConfig } from './github.js';
 import { telaHoje } from './hoje.js';
 import { diaCurto, telaDaEdicao } from './ler.js';
-import { aplicarLetra, avisar, botao, campo, h, semMovimento, voltarFolhas } from './tela.js';
+import { abrirFolha, aplicarLetra, avisar, botao, campo, h, semMovimento, voltarFolhas } from './tela.js';
 
 const [tela, abas, barra, topo] = ['#tela', '#abas', '#salvar', '#topo'].map((s) => document.querySelector(s));
 const ARQUIVOS = ['jornal', 'fontes', 'carteira', 'preferencias', 'musica', 'filmes', 'aulas', 'guardados'];
@@ -145,7 +145,7 @@ const painel = h('div.bloco'); // em Ajustes, Envio
 function desenharCriar(andando) {
   const pedir = (enviar) => async () => {
     if (mudados().length) return avisar('Salve ou descarte as mudanças antes.');
-    if (enviar && !confirm('Criar um jornal novo e enviar ao Kindle?')) return;
+    history.back(); // fecha a folha da escolha
     desenharCriar(true);
     try {
       await gerar(!enviar);
@@ -156,11 +156,9 @@ function desenharCriar(andando) {
       falhou(erro);
     }
   };
-  criar.replaceChildren(
-    h('div', null,
-      botao('Criar jornal novo', pedir(false), '', { disabled: andando }),
-      botao('Criar e enviar ao Kindle', pedir(true), '.cheio', { disabled: andando })),
-    andando ? h('p.nota', null, 'Montando o jornal. Leva uns 2 minutos.') : '');
+  const escolher = () => abrirFolha(h('h1', null, 'Novo jornal'), h('p.nota', null, 'Fica pronto em uns 2 minutos.'),
+    botao('Criar e enviar ao Kindle', pedir(true), '.cheio.largo'), botao('Só criar, para ler aqui', pedir(false), '.largo'));
+  criar.replaceChildren(andando ? h('p.nota', null, 'Montando o jornal. Leva uns 2 minutos.') : botao('Novo jornal', escolher, '.largo'));
 }
 
 async function desenharPainel() {

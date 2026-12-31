@@ -51,9 +51,12 @@ let relogio;
 export function avisar(texto) {
   const aviso = document.querySelector('#aviso');
   aviso.textContent = texto;
+  // Aberto de novo a cada aviso, para ficar por cima de qualquer folha.
+  if (aviso.showPopover && aviso.matches(':popover-open')) aviso.hidePopover();
+  aviso.showPopover?.();
   aviso.classList.add('visivel');
   clearTimeout(relogio);
-  relogio = setTimeout(() => aviso.classList.remove('visivel'), 4500);
+  relogio = setTimeout(() => { aviso.classList.remove('visivel'); aviso.hidePopover?.(); }, 4500);
 }
 
 /* Folhas: telas que sobem por cima. Cada uma entra no histórico, então o gesto de voltar do iPhone fecha. */
@@ -113,6 +116,10 @@ export const botoesDeLetra = () => h('div.letras', null, [[-1, 'A', 'Diminuir a 
 /** Ordem e blocos escondidos valem no Kindle e aqui. */
 export const emOrdem = (blocos, { ordem = [], ocultar = [] } = {}) =>
   [...ordem.filter((n) => n in blocos), ...Object.keys(blocos).filter((n) => !ordem.includes(n))].filter((n) => !ocultar.includes(n));
+
+/** Linha que abre mais: nome, um detalhe curto e, à direita, um valor ou desenho. */
+export const fileira = (nome, detalhe, aoTocar, direita) => h('button.fileira', { type: 'button', onclick: aoTocar },
+  h('span', null, h('b', null, nome), detalhe && h('i', null, detalhe)), direita && h('span.direita', null, direita), h('span.seta-abrir', { 'aria-hidden': 'true' }, '›'));
 
 export const linkSeguro = (link) => (/^https?:\/\//.test(link ?? '') ? link : undefined);
 

@@ -1,6 +1,6 @@
 // A carteira em palavras simples: como está, o que perguntar e o que aprender. Nunca diz o que comprar ou vender.
 
-import { abrirFolha, botao, cemViraram, comSeta, desenho, emCadaCem, h } from './tela.js';
+import { abrirFolha, cemViraram, comSeta, desenho, emCadaCem, fileira, h } from './tela.js';
 import { leitor, linha, numeros, titulo } from './ler.js';
 
 /** `rotulo` escreve o maior e o menor valor do desenho, ao lado dele. */
@@ -51,37 +51,40 @@ const passaram = (p) => p && [
   [p.pesados, `Passam de ${p.pesados?.limite} da carteira`, (v) => v],
 ].filter(([regra]) => regra?.itens.length).map(([regra, nome, mostrar]) => [titulo(nome), regra.itens.map((i) => linha(i.codigo, i.nome, mostrar(i.valor)))]);
 
-/** "cada US$ 100 viraram US$ 99,10", a frase que resume tudo. */
-export const emUmaFrase = (a) => ['Em 7 dias, cada US$ 100 viraram ', h('b', null, `US$ ${cemViraram(a.semana)}`), '.'];
+/** A frase que resume tudo. */
+const emUmaFrase = (a) => ['Em 7 dias, cada US$ 100 viraram ', h('b', null, `US$ ${cemViraram(a.semana)}`), '.'];
+
+const quemMexeu = (a) => abrirFolha(h('h1', null, 'O que mexeu na semana'),
+  h('p.nota', null, 'Quanto cada um somou ou tirou de cada US$ 100 da carteira.'),
+  titulo('Mais ajudaram'), a.ajudou.length ? a.ajudou.map((i) => linha(i.codigo, i.nome, emCadaCem(i.valor))) : h('p', null, 'Nenhum.'),
+  titulo('Mais atrapalharam'), a.atrapalhou.length ? a.atrapalhou.map((i) => linha(i.codigo, i.nome, emCadaCem(i.valor))) : h('p', null, 'Nenhum.'));
+
+/** Pergunta e número; a explicação e a aula aparecem no toque. */
+const revisao = (a, ler) => abrirFolha(h('h1', null, 'Revisão da carteira'),
+  a.revisao.map((r) => h('details.pergunta', null, h('summary', null, h('span', null, r.pergunta), h('b', null, r.numero)), h('p', null, r.frase),
+    r.aula && h('button.aprenda', { type: 'button', onclick: () => ler.abrir(r.aula) }, `Aprenda: ${r.aula.titulo} ›`))),
+  passaram(a.atencao),
+  h('p.nota', null, 'É para aprender e pensar, não uma recomendação de compra ou venda. Para isso existe o consultor registrado na CVM.'));
+
+const osAtivos = (carteira) => abrirFolha(h('h1', null, 'Seus ativos'), h('p.nota', null, carteira.some((x) => x.ganho) ? 'O ganho ou a perda desde a compra.' : 'A mudança em 12 meses.'),
+  carteira.map((x) => (x.graficos?.length ? fileira(x.codigo, x.nome, () => abrirAtivo(x), comSeta(x.ganho ?? x.ano)) : linha(x.codigo, x.nome, comSeta(x.ganho ?? x.ano)))));
 
 export function telaDaCarteira(edicao, acoes) {
   const { indicadores, carteira, analise: a, aula } = edicao.conteudo.economia ?? {};
-  const editar = botao('Editar ativos, metas e limites', () => acoes.ir('ajustes', 'carteira'), '.largo');
+  const editar = fileira('Editar', 'ativos, metas e limites', () => acoes.ir('ajustes', 'carteira'));
   if (!carteira?.length) return [h('h1', null, 'Carteira'), h('p.nota', null, 'Sem carteira nesta edição.'), editar];
   const ler = leitor(edicao, acoes);
   return [
     h('h1', null, 'Carteira'),
-    a && [
-      h('p.frase', null, emUmaFrase(a)),
-      h('div.duas', null,
-        h('div', null, titulo('Mais ajudaram'), a.ajudou.length ? a.ajudou.map((i) => linha(i.codigo, i.nome, emCadaCem(i.valor))) : h('p.nota', null, 'Nenhum.')),
-        h('div', null, titulo('Mais atrapalharam'), a.atrapalhou.length ? a.atrapalhou.map((i) => linha(i.codigo, i.nome, emCadaCem(i.valor))) : h('p.nota', null, 'Nenhum.'))),
+    a && [h('p.frase', null, emUmaFrase(a)),
       grafico({ ...a.grafico, titulo: 'US$ 100 investidos há 12 meses' }, (v) => `US$ ${cemViraram(v)}`),
-      h('p.nota', null, `Linha cheia: sua carteira, que chegou a US$ ${cemViraram(a.comparacao[0].ano)}. Tracejada: as 500 maiores empresas dos EUA, que chegaram a US$ ${cemViraram(a.comparacao[1].ano)}.`),
-      a.revisao && h('section.revisao', null, h('h2', null, 'Revisão da carteira'),
-        a.revisao.map((r) => h('div', null, h('h3', null, r.pergunta), h('p', null, h('b', null, r.numero), ' ', r.frase),
-          r.aula && h('button.aprenda', { type: 'button', onclick: () => ler.abrir(r.aula) }, `Aprenda: ${r.aula.titulo} ›`))),
-        passaram(a.atencao),
-        h('p.nota', null, 'É para aprender e pensar, não uma recomendação de compra ou venda. Para isso existe o consultor registrado na CVM.')),
-    ],
-    aula && ler.aula(aula),
-    titulo('Seus ativos'),
-    carteira.map((x) => {
-      const conteudo = linha(x.codigo, x.nome, [x.preco, h('br'), comSeta(x.dia), ' no dia', h('br'), comSeta(x.ganho ?? x.ano), x.ganho ? ' desde a compra' : ' em 12 meses']);
-      return x.graficos?.length ? h('button.ativo', { type: 'button', onclick: () => abrirAtivo(x) }, conteudo) : conteudo;
-    }),
-    titulo('No mercado'), numeros(indicadores),
-    a && botao('Ver mais números', () => abrirNumeros(a), '.largo'),
+      h('p.nota.legenda', null, 'Linha cheia: você. Tracejada: as 500 maiores empresas dos EUA.'),
+      fileira('O que mexeu na semana', 'quem ajudou e quem atrapalhou', () => quemMexeu(a)),
+      a.revisao && fileira('Revisão da carteira', 'onde olhar com calma', () => revisao(a, ler))],
+    fileira('Seus ativos', 'preço, ganho e gráficos', () => osAtivos(carteira), carteira.length),
+    aula && fileira('Aula de hoje', aula.titulo, () => ler.abrir(aula)),
+    indicadores?.length > 0 && fileira('No mercado', indicadores.slice(0, 2).map((i) => `${i.nome} ${i.valor}`).join(' · '), () => abrirFolha(h('h1', null, 'No mercado'), numeros(indicadores))),
+    a && fileira('Mais números', 'mês a mês e comparações', () => abrirNumeros(a)),
     editar,
   ];
 }

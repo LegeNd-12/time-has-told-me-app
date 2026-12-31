@@ -1,6 +1,6 @@
 // O Corpo: gráficos dos últimos 90 dias, para arrastar o dedo e ler cada dia.
 
-import { abrirFolha, botao, desenho, h, seletor } from './tela.js';
+import { abrirFolha, botao, desenho, fileira, h, seletor } from './tela.js';
 import { leitor, linha, numeros, titulo } from './ler.js';
 
 const GRUPOS = { sono: 'Sono', recuperacao: 'Recuperação', movimento: 'Movimento', treinos: 'Treinos' };
@@ -63,7 +63,12 @@ function graficoVivo(s, inicio, quantos, aoMarcar) {
     area.setAttribute('aria-valuetext', `${escreverDia(dataDe(inicio, comeco + i))}: ${escrever(s, v)}`);
   };
   let atual = null;
-  const avisar = (i) => { if (i !== atual) { atual = i; aoMarcar(i); } };
+  const avisar = (i) => {
+    if (i === atual) return;
+    if (i !== null) localStorage.setItem('sabe-arrastar', 'sim');
+    atual = i;
+    aoMarcar(i);
+  };
   const noDedo = (e) => { const r = area.getBoundingClientRect(); avisar(Math.max(0, Math.min(quantos - 1, Math.floor(((e.clientX - r.left) / r.width) * quantos)))); };
   area.addEventListener('pointerdown', (e) => { if (e.isPrimary) { area.setPointerCapture(e.pointerId); noDedo(e); } });
   area.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || area.hasPointerCapture(e.pointerId)) noDedo(e); });
@@ -101,13 +106,23 @@ function leituraDe(s, inicio, quantos) {
 
 const temDados = (s) => bons(s.valores.slice(-dias)).length > 1;
 
+const periodos = (aoMudar) => h('div.trocar.fino', { role: 'group', 'aria-label': 'Período' }, PERIODOS.map((n) =>
+  botao(`${n} dias`, () => { dias = n; localStorage.setItem('periodo', n); aoMudar(); }, '', { 'aria-pressed': String(dias === n) })));
+
 function cartao(s, series) {
   const leitura = leituraDe(s, series.inicio, dias);
   const g = graficoVivo(s, series.inicio, dias, (i) => { g.marcar(i); leitura.mostrar(i); });
   return h('section.medida', null,
     h('button', { type: 'button', onclick: () => abrirMedida(s, series) }, h('span', null, h('h3', null, s.nome), leitura.nota), leitura.valor),
-    g.no);
+    g.no,
+    !localStorage.getItem('sabe-arrastar') && h('p.nota', null, 'Arraste o dedo no gráfico para ver cada dia.'));
 }
+
+/** Nome, média, desenho pequeno e o último valor. Tocar abre o gráfico. */
+const emLinha = (s, series) => {
+  const { valor } = leituraDe(s, series.inicio, dias);
+  return fileira(s.nome, `média ${escrever(s, mediaDe(s.valores.slice(-dias)))}`, () => abrirMedida(s, series), [miniatura(s, dias), valor]);
+};
 
 function abrirMedida(s, series) {
   const lugar = h('div');
@@ -121,10 +136,11 @@ function abrirMedida(s, series) {
     const valores = s.valores.slice(-dias);
     const semana = SEMANA.map((nome, d) => ({ nome, valor: escrever(s, mediaDe(s.valores.filter((_, i) => dataDe(series.inicio, i).getDay() === d))) }));
     lugar.replaceChildren(
+      periodos(desenhar),
       ...partes.map(({ m, leitura, g }) => h('section.medida.grande-medida', null, h('div.cabeca', null, h('span.nome', null, juntas.length > 1 && h('h3', null, m.nome), leitura.nota), leitura.valor), g.no)),
       seletor('Comparar com', outra?.id ?? '', [['', 'Nada'], ...outras.map((o) => [o.id, o.nome])], (id) => { outra = outras.find((o) => o.id === id); desenhar(); }),
       titulo(`Em ${dias} dias`),
-      numeros([['Média', mediaDe(valores)], ['Maior', Math.max(...bons(valores))], ['Menor', Math.min(...bons(valores))]].map(([nome, v]) => ({ nome, valor: escrever(s, v) }))),
+      h('div.tres', null, numeros([['Média', mediaDe(valores)], ['Maior', Math.max(...bons(valores))], ['Menor', Math.min(...bons(valores))]].map(([nome, v]) => ({ nome, valor: escrever(s, v) })))),
       titulo('Média em cada dia da semana'), h('div.sete', null, semana.map((d) => h('div', null, h('small', null, d.nome), h('b', null, d.valor)))),
       h('details', null, h('summary', null, 'Ver todos os números'),
         ...valores.map((v, i) => linha(escreverDia(dataDe(series.inicio, s.valores.length - dias + i)), null, escrever(s, v))).reverse()));
@@ -133,8 +149,8 @@ function abrirMedida(s, series) {
   abrirFolha(h('h2', null, s.nome), lugar);
 }
 
-/** Linha pequena para a tela Hoje. */
-export function miniatura(s, quantos = 14) {
+/** Desenho pequeno, só para ver o rumo. */
+function miniatura(s, quantos) {
   const v = s.valores.slice(-quantos);
   const b = bons(v);
   if (b.length < 3) return null;
@@ -151,17 +167,19 @@ export function telaCorpo(edicao, config, acoes, redesenhar) {
   const fora = config.jornal.app?.semGraficos ?? [];
   const doGrupo = series?.itens.filter((s) => s.grupo === grupo && !fora.includes(s.id) && temDados(s)) ?? [];
   const blocos = corpo && TIPOS.corpo(corpo);
+  const doTreino = treino && TIPOS.treino(treino);
+  const [principal, ...outras] = doGrupo;
   return [
     h('h1', null, 'O Corpo'),
-    h('div.fixo', null,
-      h('div.trocar', { role: 'group', 'aria-label': 'Assunto' }, Object.entries(GRUPOS).map(([id, nome]) => botao(nome, () => { grupo = id; redesenhar(); }, '', { 'aria-pressed': String(grupo === id) }))),
-      series && grupo !== 'treinos' && h('div.trocar.fino', { role: 'group', 'aria-label': 'Período' }, PERIODOS.map((n) => botao(`${n} dias`, () => { dias = n; localStorage.setItem('periodo', n); redesenhar(); }, '', { 'aria-pressed': String(dias === n) })))),
-    grupo === 'sono' && blocos && [blocos.sono, blocos.fases],
-    grupo === 'recuperacao' && blocos?.medidas,
-    grupo === 'treinos' && (treino ? Object.values(TIPOS.treino(treino)) : h('p.nota', null, 'Sem treinos nesta edição.')),
-    grupo !== 'treinos' && (series ? [h('p.nota', null, 'Arraste o dedo no gráfico para ver cada dia. Toque no nome para comparar.'), doGrupo.map((s) => cartao(s, series)),
-      !doGrupo.length && h('p.nota', null, 'Sem medidas neste período.')]
-      : h('p.nota', null, 'Os gráficos chegam com o próximo jornal.')),
-    grupo === 'sono' && blocos?.detalhe?.length > 0 && [titulo('Em detalhe, esta noite'), blocos.detalhe],
+    h('div.trocar', { role: 'group', 'aria-label': 'Assunto' }, Object.entries(GRUPOS).map(([id, nome]) => botao(nome, () => { grupo = id; redesenhar(); }, '', { 'aria-pressed': String(grupo === id) }))),
+    grupo === 'treinos' && (doTreino ? [doTreino.resumo, doTreino.treinos,
+      fileira('Mais sobre a semana', 'zonas, passos e condicionamento', () => abrirFolha(h('h1', null, 'Sua semana'), doTreino.medidas, doTreino.zonas, doTreino.condicionamento))]
+      : h('p.nota', null, 'Sem treinos nesta edição.')),
+    grupo !== 'treinos' && (principal ? [
+      cartao(principal, series), periodos(redesenhar),
+      grupo === 'sono' && blocos && fileira('Como foi a noite', corpo.sono?.detalhe, () => abrirFolha(h('h1', null, 'Como foi a noite'), Object.values(blocos))),
+      outras.map((s) => emLinha(s, series))]
+      : blocos ? [grupo === 'sono' && [blocos.sono, blocos.fases], grupo === 'recuperacao' && blocos.medidas, h('p.nota', null, series ? 'Sem medidas neste período.' : 'Os gráficos chegam com o próximo jornal.')]
+        : h('p.nota', null, 'Sem medidas nesta edição.')),
   ];
 }
